@@ -1,0 +1,4 @@
+[project]
+name = "sanad"
+version = "0.1.0"
+dependencies = ["tokenizers==0.13.2"]

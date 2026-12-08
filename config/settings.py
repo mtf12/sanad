@@ -1,0 +1,36 @@
+from pathlib import Path  # يستورد كلاس (Path) للتعامل مع مسارات الملفات والمجلدات بشكل آمن عبر الأنظمة
+from pydantic_settings import BaseSettings, SettingsConfigDict  # يستورد أدوات قراءة الإعدادات من ملف البيئة (.env) والتحقق منها
+
+BASE_DIR = Path(__file__).resolve().parent.parent  # يحدد مسار الفولدر الرئيسي للمشروع (Sanad/) بالصعود مستويين من (config/settings.py)
+
+
+# دالة مساعدة ترجع قاموس إعدادات (SettingsConfigDict) لربط (Settings) بملف (.env)
+def build_settings_config() -> SettingsConfigDict:  # تعرّف دالة ترجع كائن (SettingsConfigDict)
+    return SettingsConfigDict(  # تنشئ وتعيد قاموس إعدادات (Pydantic Settings)
+        env_file=BASE_DIR / ".env",  # تحدد مسار ملف البيئة (.env) داخل جذر المشروع
+        env_file_encoding="utf-8",  # تحدد ترميز قراءة ملف (.env) إلى (UTF-8) لدعم الحروف العربية
+        extra="ignore",  # تتجاهل أي متغيرات إضافية موجودة في (.env) وغير معرفة في الكلاس
+    )  # تغلق استدعاء (SettingsConfigDict)
+
+
+# كلاس يمثل إعدادات المرحلة الأولى للمشروع (البيئة، الـ logging، مسارات البيانات، وحدود تقطيع المواد)
+class Settings(BaseSettings):  # يعرّف كلاس (Settings) وارثاً من (BaseSettings)
+    model_config = build_settings_config()  # يضبط إعدادات التحميل عبر الدالة المساعدة بالأعلى
+
+    app_env: str = "development"  # يحدد اسم بيئة التشغيل الافتراضية (development)
+    log_level: str = "INFO"  # يحدد مستوى السجلات (logging) الافتراضي (INFO)
+
+    raw_data_dir: Path = BASE_DIR / "data" / "raw"  # يحدد مسار مجلد ملفات القوانين الخام (PDF)
+    held_out_dir: Path = BASE_DIR / "data" / "held_out"  # يحدد مسار مجلد القوانين المعزولة للاختبار النهائي
+    processed_data_dir: Path = BASE_DIR / "data" / "processed"  # يحدد مسار حفظ البيانات المعالجة والمقطعة
+    extracted_data_dir: Path = BASE_DIR / "data" / "processed" / "extracted"  # يحدد مسار حفظ النصوص المستخرجة من ملفات (PDF)
+
+    embedding_tokenizer_name: str = "BAAI/bge-m3"  # يحدد اسم الـ (tokenizer) المستخدم في قياس أطوال النصوص بالـ (tokens)
+    max_chunk_tokens: int = 512  # يحدد الحد الأقصى لحجم الـ (chunk) بالـ (tokens) (قرار محمد)
+    max_article_chars: int = 1500  # يحدد الحد الأقصى لعدد الحروف في المادة الواحدة قبل تقسيمها لأجزاء
+    chunk_overlap_chars: int = 150  # يحدد عدد الحروف المتداخلة (overlap) بين أجزاء المادة الطويلة
+
+
+# دالة تنشئ وترجع نسخة جاهزة من إعدادات المشروع (Settings)
+def get_settings() -> Settings:  # تعرّف دالة (get_settings) وترجع كائناً من نوع (Settings)
+    return Settings()  # تنشئ نسخة جديدة من (Settings) وتعيدها للمستدعي

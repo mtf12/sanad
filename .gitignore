@@ -1,0 +1,26 @@
+# يمنع رفع ملف الأسرار والبيئة المحلي اللي فيه مفاتيح الـ (API)
+.env
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+data/raw/
+data/held_out/
+data/processed/
+data/datasets/
+eval/results/
+*.log
+.DS_Store
+
+# ملفات شغل محلية: سجل المشاكل وحلولها، ومتابعة التقدم، وتعليمات الـ (agents)
+problems/
+PROGRESS.md
+
+# إعدادات (VS Code) والـ (agents) المحلية
+.mypy_cache/
+.vscode/
+
+# مخرجات التجارب: بيانات مشتقة من الـ (PDF) زي data/processed
+experiments/*/outputs/

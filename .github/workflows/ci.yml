@@ -1,0 +1,24 @@
+name: Sanad CI # يحدد اسم الـ (workflow) اللي هيظهر في تبويب (Actions) على (GitHub)
+
+on: # يحدد الأحداث (events) اللي بتشغل الـ (CI) تلقائياً
+  push: # يشغل الـ (workflow) عند عمل (push) لأي فرع (branch)
+  pull_request: # يشغل الـ (workflow) عند فتح أو تحديث (Pull Request)
+
+jobs: # يحدد المهام (jobs) اللي هتتنفذ في الـ (workflow)
+  test: # اسم المهمة الأساسية لاختبار الكود
+    runs-on: ubuntu-latest # يشغل المهمة على أحدث نسخة متاحة من نظام (Ubuntu Linux) على (GitHub)
+
+    steps: # خطوات تنفيذ المهمة بالترتيب
+      - name: Checkout repository # اسم الخطوة الأولى لسحب كود المشروع من الـ (repository)
+        uses: actions/checkout@v4 # يستخدم (action) الرسمي لسحب ملفات المشروع داخل بيئة التشغيل
+
+      - name: Set up Python 3.11 # اسم الخطوة الثانية لتجهيز لغة (Python) بإصدار (3.11)
+        uses: actions/setup-python@v5 # يستخدم (action) الرسمي لتثبيت (Python) على الـ (runner)
+        with: # يمرر إعدادات تثبيت (Python)
+          python-version: "3.11" # يثبت إصدار (3.11) ليتوافق مع بيئة العمل الحالية
+
+      - name: Install dependencies # اسم الخطوة الثالثة لتثبيت المكتبات المطلوبة للتشغيل والاختبار
+        run: python -m pip install --upgrade pip && pip install pytest pydantic-settings # يحدث (pip) ويثبت المكتبات الأساسية
+
+      - name: Run smoke tests # اسم الخطوة الرابعة لتشغيل اختبارات الـ (pytest)
+        run: python -m pytest -v # يشغل (pytest) بوضع تفصيلي (-v) ويضيف جذر المشروع تلقائياً للمسارات
