@@ -10,6 +10,7 @@ from ingestion.cleaner_chunker import (
     extract_issue_date,
     find_article_number_problems,
     find_doc_id_problems,
+    find_quoted_heading_warnings,
     find_repeated_lines,
     fix_parentheses_spaces,
     is_page_number_line,
@@ -74,8 +75,6 @@ def test_persian_letters_become_arabic():
 
 
 def test_line_with_ligature_and_number_is_in_reading_order():
-    # "اللائحة لسنة 2026" مرسومة من الشمال لليمين: الرقم، بعدين "لسنة" مقلوبة، بعدين "اللائحة" مقلوبة.
-    # "لا" (glyph) واحد فيه حرفين بترتيبهم المنطقي زي ما بيجي من الجدول.
     line = make_visual_line([
         ["2", "0", "2", "6"],
         ["ة", "ن", "س", "ل"],
@@ -85,7 +84,6 @@ def test_line_with_ligature_and_number_is_in_reading_order():
 
 
 def test_brackets_around_numbers_come_out_correct():
-    # "المادة (3)" مرسومة: glyph 11 على الشمال، الرقم، glyph 12 على اليمين، بعدين الكلمة.
     line = make_visual_line([
         [resolve_glyph_text("SakkalMajalla", 11, "("), "3", resolve_glyph_text("SakkalMajalla", 12, ")")],
         ["ة", "د", "ا", "م", "ل", "ا"],
@@ -113,7 +111,6 @@ def test_glyph_without_borders_is_not_in_a_table():
 
 
 def test_merged_cell_is_repeated_in_every_column_it_covers():
-    # عنوان ممدود على عمودين، وتحته خانتين. الجدول عربي فأول عمود هو اللي على اليمين.
     table = {
         (0.0, 0.0, 100.0, 20.0): [make_glyph("أ", 40.0, baseline=15.0)],
         (0.0, 20.0, 50.0, 40.0): [make_glyph("ب", 20.0, baseline=35.0)],
@@ -140,15 +137,12 @@ def test_table_title_becomes_text_and_pipes_are_escaped():
 
 
 def test_table_continued_from_previous_page_has_no_header_line():
-    # أول صف بقية خانة من الصفحة اللي فاتت، وبعده صف رقمه 4.
     grid = [["", "", "بقيمة (15,000)"], ["4", "مخالفة", "غرامة"]]
     assert "---" not in format_table_as_markdown(grid)
     assert "---" not in format_table_as_markdown([["11", "مخالفة", "غرامة"]])
 
 
 def test_line_is_split_where_other_text_was_written_between():
-    # المصطلح (ترتيب 0-1) والسطر التالت من تعريفه (ترتيب 10-11) على نفس الارتفاع،
-    # والملف كتب بينهم حروف من سطر تاني (ترتيب 5) فلازم يتفصلوا.
     definition_part = [make_glyph("ب", 0.0, order=10), make_glyph("ب", 5.0, order=11)]
     term_part = [make_glyph("أ", 20.0, order=0), make_glyph("أ", 25.0, order=1)]
     line = definition_part + term_part
@@ -165,21 +159,18 @@ def test_normal_line_is_not_split():
 
 
 def test_space_on_the_left_of_letter_goes_before_it():
-    # "صدر عنا": "ر" متداخلة مع المسافة فمفيش فراغ، لكن المسافة مرسومة على شمالها.
     ra = make_glyph("ر", 516.0, width=5.6)
     mark_space_next_to_letter({"x0": 515.6, "x1": 518.0, "baseline": 100.0}, ra)
     assert ra["space_before"] and not ra["space_after"]
 
 
 def test_space_on_the_right_of_letter_goes_after_it():
-    # "المادة (2)": المسافة مرسومة على يمين القوس.
     bracket = make_glyph("(", 295.0, width=5.0)
     mark_space_next_to_letter({"x0": 300.2, "x1": 302.6, "baseline": 100.0}, bracket)
     assert bracket["space_after"] and not bracket["space_before"]
 
 
 def test_space_drawn_inside_letter_is_ignored():
-    # "الإمارات": (Word) رسم المسافة جوه "لإ" بالكامل، ودي مش مسافة بين كلمتين.
     lam_alef = make_glyph("لإ", 343.3, width=7.7)
     mark_space_next_to_letter({"x0": 344.8, "x1": 347.2, "baseline": 100.0}, lam_alef)
     assert not lam_alef["space_before"] and not lam_alef["space_after"]
@@ -368,6 +359,16 @@ def test_quoted_article_headings_stay_inside_the_amending_article():
     ])
     assert [article["number"] for article in parsed["articles"]] == [1, 2, 3, 4]
     assert [line["text"] for line in parsed["articles"][2]["lines"]][-2:] == ["المادة (2)", "النص الجديد."]
+
+
+def test_quoted_article_heading_is_reported_as_a_warning():
+    parsed = parse_lines([
+        "المادة (1)", "نص.", "المادة (2)", "نص ثان.", "المادة (3)", "تستبدل بنص المادة (2) النص الآتي:",
+        "المادة (2)", "النص الجديد.",
+    ])
+    warnings = find_quoted_heading_warnings([parsed])
+    assert len(warnings) == 1
+    assert "quoted article 2 sits inside article 3" in warnings[0]
 
 
 def test_empty_heading_followed_by_same_number_is_dropped():

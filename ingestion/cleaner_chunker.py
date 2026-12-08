@@ -256,6 +256,7 @@ def is_last_article_empty(state: dict) -> bool:
 def handle_article_line(state: dict, line: dict) -> None:
     number, suffix = read_article_heading(line["text"])
     if is_quoted_article_heading(state, number, suffix):
+        state["quoted_headings"].append({"number": number, "suffix": suffix, "inside_number": state["articles"][-1]["number"], "inside_suffix": state["articles"][-1]["suffix"]})
         state["current_lines"].append(line)
         return
     articles = state["articles"]
@@ -325,6 +326,7 @@ def parse_document_structure(document: dict, cleaned_lines: list[dict]) -> dict:
     state = {
         "mode": "preamble", "preamble": preamble, "articles": [], "annexes": [], "signature_lines": [],
         "current_lines": preamble, "part": None, "chapter": None, "pending_title": None, "previous_type": None,
+        "quoted_headings": [],
     }
     for line in cleaned_lines:
         line_type = find_line_type(line["text"])
@@ -345,6 +347,7 @@ def parse_document_structure(document: dict, cleaned_lines: list[dict]) -> dict:
         "preamble": preamble,
         "articles": state["articles"],
         "annexes": state["annexes"],
+        "quoted_headings": state["quoted_headings"],
         "issue_date": extract_issue_date(state["signature_lines"], document["file_name"]),
     }
 
@@ -480,6 +483,19 @@ def print_structure_report(results: list[dict], doc_id_problems: list[str], file
     print(f"file-name mismatches: {file_name_mismatches or 'none'}")
 
 
+# List every quoted article heading found inside an amending article, for a check by eye.
+def find_quoted_heading_warnings(parsed_documents: list[dict]) -> list[str]:
+    return [f"WARNING: quoted article {item['number']}{item['suffix']} sits inside article {item['inside_number']}{item['inside_suffix']} in {parsed['doc_id']}"
+            for parsed in parsed_documents for item in parsed["quoted_headings"]]
+
+
+# Print the quoted article headings found, or none.
+def print_quoted_heading_report(warnings: list[str]) -> None:
+    print(f"\nquoted article headings kept as text ({len(warnings)}), please check by eye:")
+    for warning in warnings:
+        print(warning)
+
+
 # Run cleaning and structure reading on one file and collect the numbers for the report.
 def process_file(json_path: Path) -> dict:
     document = load_extracted_document(json_path)
@@ -513,6 +529,7 @@ def run_cleaning_report(extracted_dir: Path, tokenizer_name: str, max_chunk_toke
 
     print_cleaning_report(results)
     print_structure_report(results, find_doc_id_problems(parsed_documents), find_file_name_mismatches(results))
+    print_quoted_heading_report(find_quoted_heading_warnings(parsed_documents))
     tokenizer = load_tokenizer(tokenizer_name)
     lengths = measure_section_lengths(parsed_documents, tokenizer)
     print_length_report(summarize_lengths(lengths), max_chunk_tokens)
