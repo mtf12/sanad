@@ -256,7 +256,13 @@ def is_last_article_empty(state: dict) -> bool:
 def handle_article_line(state: dict, line: dict) -> None:
     number, suffix = read_article_heading(line["text"])
     if is_quoted_article_heading(state, number, suffix):
-        state["quoted_headings"].append({"number": number, "suffix": suffix, "inside_number": state["articles"][-1]["number"], "inside_suffix": state["articles"][-1]["suffix"]})
+        outer_article = state["articles"][-1]
+        state["quoted_headings"].append({
+            "number": number,
+            "suffix": suffix,
+            "inside_number": outer_article["number"],
+            "inside_suffix": outer_article["suffix"],
+        })
         state["current_lines"].append(line)
         return
     articles = state["articles"]

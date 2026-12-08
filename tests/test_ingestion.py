@@ -49,24 +49,27 @@ def make_visual_line(visual_words: list[list[str]]) -> list[dict]:
         for text in word:
             glyphs.append(make_glyph(text, x))
             x += 5.0
-        x += 4.0  # مسافة بين كلمتين
+        x += 4.0
     return glyphs
 
 
+# التنوين المنفصل بيتحول لعلامة من غير مسافة قبله.
 def test_presentation_forms_become_basic_letters():
     assert normalize_presentation_forms("ﻗﺎﻧﻮن") == "قانون"
-    assert normalize_presentation_forms("ﹰ") == "ً"  # تنوين فتح منفصل من غير مسافة قبله
+    assert normalize_presentation_forms("ﹰ") == "ً"
 
 
+# كشيدة متسجلة غلط كحرف بتطلع (ـ)، ووصلة الرسم اللي مالهاش حرف بتطلع فاضية.
 def test_sakkal_majalla_glyphs_come_from_fixed_table():
     assert resolve_glyph_text("SakkalMajalla", 1501, "�") == "لم"
-    assert resolve_glyph_text("ABCDEF+Sakkal Majalla,Bold", 1356, "ى") == "ـ"  # كشيدة متسجلة غلط كحرف
-    assert resolve_glyph_text("SakkalMajalla", 1756, " ") == ""  # وصلة رسم مالهاش حرف
+    assert resolve_glyph_text("ABCDEF+Sakkal Majalla,Bold", 1356, "ى") == "ـ"
+    assert resolve_glyph_text("SakkalMajalla", 1756, " ") == ""
 
 
+# الأقواس بتتحدد من رقم الـ (glyph) مش من النص.
 def test_other_fonts_keep_their_unicode_text():
     assert resolve_glyph_text("ArialMT", 20, "1") == "1"
-    assert resolve_glyph_text("TimesNewRomanPS-BoldMT", 11, "(") == ")"  # الأقواس بتتحدد من رقم الـ (glyph)
+    assert resolve_glyph_text("TimesNewRomanPS-BoldMT", 11, "(") == ")"
 
 
 def test_persian_letters_become_arabic():
@@ -91,17 +94,19 @@ def test_brackets_around_numbers_come_out_correct():
     assert build_line_text(line) == "المادة (3)"
 
 
+# العلامة موضوعة فوق حرف الألف.
 def test_diacritic_is_attached_to_the_letter_under_it():
     letters = [make_glyph("ا", 0.0), make_glyph("ت", 5.0)]
-    diacritic = make_glyph("ً", 2.0, width=0.0, baseline=91.0)  # فوق حرف الألف
+    diacritic = make_glyph("ً", 2.0, width=0.0, baseline=91.0)
     attach_diacritics_to_letters([diacritic], [letters])
     assert letters[0]["text"] == "اً"
     assert letters[1]["text"] == "ت"
 
 
+# الخطوط الأفقية (x0, x1, y) والرأسية (y0, y1, x).
 def test_glyph_inside_drawn_borders_gets_a_cell():
-    horizontal_lines = [(0.0, 100.0, 50.0), (0.0, 100.0, 120.0)]  # (x0, x1, y)
-    vertical_lines = [(50.0, 120.0, 0.0), (50.0, 120.0, 100.0)]  # (y0, y1, x)
+    horizontal_lines = [(0.0, 100.0, 50.0), (0.0, 100.0, 120.0)]
+    vertical_lines = [(50.0, 120.0, 0.0), (50.0, 120.0, 100.0)]
     glyph = make_glyph("ا", 40.0)
     assert find_table_cell(glyph, horizontal_lines, vertical_lines) == (0.0, 50.0, 100.0, 120.0)
 
@@ -182,9 +187,10 @@ def test_space_far_from_letter_is_ignored():
     assert not letter["space_before"] and not letter["space_after"]
 
 
+# الكلمتين لازقين في الرسم والمسافة جاية من العلامة بس.
 def test_line_text_puts_space_where_it_was_marked():
     line = make_visual_line([["ا", "ن", "ع"], ["ر", "د", "ص"]])
-    line[3]["x0"] = line[2]["x1"]  # الكلمتين لازقين في الرسم
+    line[3]["x0"] = line[2]["x1"]
     line[3]["space_before"] = True
     assert build_line_text(line) == "صدر عنا"
 

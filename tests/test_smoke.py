@@ -5,12 +5,12 @@ from config.settings import BASE_DIR, get_settings  # يستورد مسار ال
 
 
 # دالة اختبار مبدئي (smoke test) تتحقق من سلامة الـ (logging)، الإعدادات، المسارات، وثوابت التقطيع
-def test_smoke_settings_and_paths() -> None:  # تعرّف دالة اختبار يلتقطها (pytest) تلقائياً
-    setup_logging("INFO")  # تشغل ضبط الـ (logging) بمستوى (INFO) للتأكد من عدم حدوث خطأ
-    settings = get_settings()  # تحمل إعدادات المشروع في متغير (settings)
+def test_smoke_settings_and_paths() -> None:
+    setup_logging("INFO")
+    settings = get_settings()
 
-    assert BASE_DIR.exists()  # تتأكد أن مجلد جذر المشروع (Sanad) موجود فعلياً على القرص
-    assert isinstance(settings.raw_data_dir, Path)  # تتأكد أن مسار البيانات الخام من نوع (Path)
-    assert isinstance(settings.held_out_dir, Path)  # تتأكد أن مسار البيانات المعزولة من نوع (Path)
-    assert isinstance(settings.processed_data_dir, Path)  # تتأكد أن مسار البيانات المعالجة من نوع (Path)
-    assert settings.max_article_chars > settings.chunk_overlap_chars  # تتأكد أن طول المادة الأقصى أكبر من التداخل (overlap)
+    assert BASE_DIR.exists()
+    assert isinstance(settings.raw_data_dir, Path)
+    assert isinstance(settings.held_out_dir, Path)
+    assert isinstance(settings.processed_data_dir, Path)
+    assert settings.max_article_chars > settings.chunk_overlap_chars
