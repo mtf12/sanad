@@ -66,11 +66,42 @@ SPACING_CORRECTIONS = {
     "مو اقعها": "مواقعها",
     "تو افرها": "توافرها",
     "رياض ية": "رياضية",
+    "الو اقف": "الواقف",
+    "الو اقع": "الواقع",
+    "الو اقعة": "الواقعة",
+    "الو كالة": "الوكالة",
+    "سري ان": "سريان",
+    "الم دة": "المدة",
+    "مر اقب": "مراقب",
+    "تت وفر": "تتوفر",
+    "المنش أة": "المنشأة",
+    "المنش آت": "المنشآت",
+    "الفعالي ة": "الفعالية",
+    "الفعالي ات": "الفعاليات",
+    "الدول ة": "الدولة",
+    "الفضا ء": "الفضاء",
+    "الضر ر": "الضرر",
+    "ق رّر": "قرّر",
+    "ض ابط": "ضابط",
+    "ثلاث ين": "ثلاثين",
+    "عمّ ا": "عمّا",
+    "والشر كات": "والشركات",
+    "إل ى": "إلى",
+    "ف ي": "في",
+    "ب الكلمات": "بالكلمات",
+    "ا لقطاع": "القطاع",
+    "ب المحافظة": "بالمحافظة",
+    "و الإلكترونية": "والإلكترونية",
+    "و ضابط": "وضابط",
+    "و الجهة": "والجهة",
+    "و تقديم": "وتقديم",
 }
 # Match a correction only as whole words (Arabic diacritics count as part of the word).
 SPACING_ERROR_PATTERN = re.compile(
     r"(?<![\w\u064b-\u065f\u0670])(?:" + "|".join(map(re.escape, SPACING_CORRECTIONS)) + r")(?![\w\u064b-\u065f\u0670])"
 )
+# Spaced digits in brackets after "المادة": the PDF wrote the digits of the number in reverse.
+REVERSED_ARTICLE_NUMBER_PATTERN = re.compile(r"(المادة\s*)\(\s*(\d(?: \d)+)\s*\)")
 HEADING_TITLE_MAX_WORDS = 10
 PERSON_NAME_MAX_WORDS = 6
 SIGNATURE_TITLE_MAX_WORDS = 8
@@ -135,11 +166,17 @@ def fix_spacing_errors(text: str) -> tuple[str, Counter]:
     return SPACING_ERROR_PATTERN.sub(lambda match: SPACING_CORRECTIONS[match.group()], text), found_words
 
 
-# Remove tatweel and extra spaces from a line, then fix known word spacing and spaces inside brackets.
+# Put the reversed, spaced digits of an article number back in their order.
+def fix_reversed_article_numbers(text: str) -> str:
+    return REVERSED_ARTICLE_NUMBER_PATTERN.sub(lambda match: f"{match.group(1)}({read_split_digits(match.group(2))})", text)
+
+
+# Remove tatweel and extra spaces from a line, then fix known word spacing, reversed article numbers and bracket spaces.
 def clean_line_text(text: str) -> tuple[str, int, Counter]:
     text = text.replace("ـ", "")
     text = " ".join(text.split())
     text, spacing_fixes = fix_spacing_errors(text)
+    text = fix_reversed_article_numbers(text)
     text, parentheses_fix_count = fix_parentheses_spaces(text)
     return text, parentheses_fix_count, spacing_fixes
 

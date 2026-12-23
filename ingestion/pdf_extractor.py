@@ -42,6 +42,12 @@ TABLE_BORDER_TOLERANCE = 1
 # حدّين للخانات أقرب من المسافة دي (بالـ points) بنعتبرهم نفس الحد (نفس العمود أو نفس الصف).
 TABLE_EDGE_MERGE_DISTANCE = 2
 
+# قفزة لفوق أكبر من كده (كنسبة من حجم الخط) بين سطرين ورا بعض في الكتابة معناها بداية بلوك جديد.
+FAR_JUMP_RATIO = 10
+
+# أي سطر تحت النسبة دي من ارتفاع الصفحة بنعتبره (footer) ومش بنحط قبله حاجة.
+FOOTER_ZONE_RATIO = 0.85
+
 # نوع النص المخفي في (PDF) زي طبقات الـ (OCR) - مش بنستخرجه.
 INVISIBLE_TEXT_TYPE = 3
 
@@ -337,7 +343,7 @@ def split_line_where_other_text_was_written(line: list[dict], line_number: int, 
 # بيرتب أجزاء السطور بترتيب كتابتها في الملف، وبيرجّع الأجزاء اللي على نفس السطر جنب بعض.
 # ليه ترتيب الملف؟ في الصفحات اللي فيها عمودين (مصطلح | تعريفه)، الترتيب من فوق لتحت بيخلط
 # سطور العمودين ببعض، لكن (Word) بيكتب خانة المصطلح كلها وبعدها خانة التعريف.
-def order_segments_as_written(segments: list[list[dict]]) -> list[tuple[int, str]]:
+def order_segments_as_written(segments: list[list[dict]]) -> list[dict]:
     segments = sorted(segments, key=lambda segment: min(glyph["order"] for glyph in segment))
 
     ordered_lines = []  # كل عنصر: [ترتيب أول حرف، النص، آخر جزء اتضاف]
@@ -359,11 +365,14 @@ def order_segments_as_written(segments: list[list[dict]]) -> list[tuple[int, str
         first_order = min(glyph["order"] for glyph in segment)
         ordered_lines.append([first_order, text, segment])
 
-    return [(first_order, text) for first_order, text, _ in ordered_lines]
+    return [
+        {"order": first_order, "text": text, "baseline": segment[0]["baseline"], "size": segment[0]["size"]}
+        for first_order, text, segment in ordered_lines
+    ]
 
 
 # بيحوّل مجموعة (glyphs) لسطور نصية، وكل سطر معاه ترتيبه في الملف علشان نرتب بيه بعدين.
-def build_text_lines(glyphs: list[dict]) -> list[tuple[int, str]]:
+def build_text_lines(glyphs: list[dict]) -> list[dict]:
     letters = [glyph for glyph in glyphs if not is_diacritic(glyph["text"])]
     diacritics = [glyph for glyph in glyphs if is_diacritic(glyph["text"])]
 
@@ -505,7 +514,7 @@ def build_table_grid(table: dict) -> list[list[str]]:
     for cell, cell_glyphs in table.items():
         left, top, right, bottom = cell
         # بنحتفظ بفواصل السطور هنا، وبتتحول لمسافات لما الخانة تتكتب جوه صف الجدول.
-        cell_text = "\n".join(text for _, text in build_text_lines(cell_glyphs))
+        cell_text = "\n".join(line["text"] for line in build_text_lines(cell_glyphs))
         for row in find_covered_slots(top, bottom, row_edges):
             for column in find_covered_slots(left, right, column_edges):
                 grid[row][column] = cell_text
@@ -582,22 +591,46 @@ def format_table_as_markdown(grid: list[list[str]]) -> str:
 
 
 # بيحوّل كل جدول لنص (Markdown)، ومعاه ترتيب أول حرف فيه في الملف علشان يتحط في مكانه.
-def build_table_blocks(tables: list[dict]) -> list[tuple[int, str]]:
+def build_table_blocks(tables: list[dict]) -> list[dict]:
     blocks = []
     for table in tables:
-        first_order = min(glyph["order"] for cell_glyphs in table.values() for glyph in cell_glyphs)
-        blocks.append((first_order, format_table_as_markdown(build_table_grid(table))))
+        first_glyph = min((glyph for cell_glyphs in table.values() for glyph in cell_glyphs), key=lambda glyph: glyph["order"])
+        text = format_table_as_markdown(build_table_grid(table))
+        blocks.append({"order": first_glyph["order"], "text": text, "baseline": first_glyph["baseline"], "size": first_glyph["size"]})
     return blocks
 
 
-# بيستخرج نص صفحة واحدة: سطور عادية وجداول، بترتيب كتابتها في الملف.
+# بيقسم البلوكات (بترتيب كتابتها) لمجموعات، ومجموعة جديدة تبدأ لما الكتابة تنط لفوق بعيد.
+def split_at_far_jumps_up(blocks: list[dict]) -> list[list[dict]]:
+    groups = []
+    for block in blocks:
+        if not groups or groups[-1][-1]["baseline"] - block["baseline"] > FAR_JUMP_RATIO * block["size"]:
+            groups.append([])
+        groups[-1].append(block)
+    return groups
+
+
+# بيحط كل مجموعة اتكتبت متأخر في مكانها: قبل أول سطر تحتها (من غير ما يعدي على الـ footer).
+def move_late_blocks_up(blocks: list[dict], footer_top: float) -> list[dict]:
+    placed_blocks = []
+    for group in split_at_far_jumps_up(blocks):
+        position = next(
+            (index for index, block in enumerate(placed_blocks) if group[0]["baseline"] < block["baseline"] < footer_top),
+            len(placed_blocks),
+        )
+        placed_blocks[position:position] = group
+    return placed_blocks
+
+
+# بيستخرج نص صفحة واحدة: سطور عادية وجداول، بترتيب كتابتها في الملف ما عدا البلوك المتأخر.
 def extract_page_text(page: pymupdf.Page) -> str:
     glyphs = remove_duplicate_glyphs(read_page_glyphs(page))
     tables, outside_glyphs = split_glyphs_by_table(glyphs, page)
 
     blocks = build_text_lines(outside_glyphs) + build_table_blocks(tables)
-    blocks.sort(key=lambda block: block[0])
-    return "\n".join(text for _, text in blocks)
+    blocks.sort(key=lambda block: block["order"])
+    blocks = move_late_blocks_up(blocks, page.rect.height * FOOTER_ZONE_RATIO)
+    return "\n".join(block["text"] for block in blocks)
 
 
 # بيرجع الحروف الغريبة اللي ظهرت في النص (المفروض تكون فاضية لو الاستخراج سليم).

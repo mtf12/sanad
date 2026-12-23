@@ -1,12 +1,13 @@
 # Run the whole chunking pipeline: read the laws, chunk them, check the result, report and save.
 
 import json
+import re
 import sys
 from collections import Counter
 from pathlib import Path
 
 from config.settings import Settings, get_settings
-from ingestion.chunker import build_sections, build_units, chunk_document
+from ingestion.chunker import build_sections, build_units, chunk_document, find_clause_style, split_into_clauses
 from ingestion.cleaner_chunker import (
     SPACING_CORRECTIONS,
     clean_document,
@@ -24,6 +25,12 @@ SAMPLE_ARTICLE_IDS = [
     "cabinet-decision-32-2018-art-26-b",
     "federal-decree-law-3-2003-art-72-bis-1",
 ]
+
+# A definition line is written as "term : meaning".
+DEFINITION_LINE_PATTERN = re.compile(r"^[^:|.،]{2,40}\s:\s*\S")
+# Words in the title or first lines of a definitions article.
+DEFINITIONS_ARTICLE_PATTERN = re.compile(r"تعريف|تعاريف|ي\u064f?قصد ب")
+SPACED_DIGITS_PATTERN = re.compile(r"\(\s*\d+(?:\s+\d+)+\s*\)")
 
 
 # Read, clean and parse every extracted file.
@@ -85,6 +92,47 @@ def find_table_row_problems(parsed: dict, chunks: list[dict]) -> list[str]:
     return problems
 
 
+# List the articles whose main numbered clauses do not go 1, 2, 3.
+def find_clause_number_warnings(parsed: dict) -> list[str]:
+    warnings = []
+    for section in build_sections(parsed):
+        if section["section_type"] != "article":
+            continue
+        first_lines = [clause["lines"][0]["text"] for clause in split_into_clauses(section["lines"])]
+        numbers = [int(re.match(r"\d+", text).group()) for text in first_lines if find_clause_style(text) == "number"]
+        if numbers != list(range(1, len(numbers) + 1)):
+            warnings.append(f"clause numbers {numbers} in {section['article_id']}")
+    return warnings
+
+
+# List definition lines found outside a definitions article.
+def find_stray_definition_warnings(parsed: dict) -> list[str]:
+    warnings = []
+    for section in build_sections(parsed):
+        opening = " ".join([section["article_title"] or ""] + [line["text"] for line in section["lines"][:2]])
+        if section["section_type"] == "article" and DEFINITIONS_ARTICLE_PATTERN.search(opening):
+            continue
+        warnings += [f"definition line outside definitions in {section['article_id']}: {line['text'][:80]}"
+                     for line in section["lines"] if DEFINITION_LINE_PATTERN.match(line["text"])]
+    return warnings
+
+
+# List digits separated by a space inside brackets.
+def find_spaced_digit_warnings(parsed: dict) -> list[str]:
+    return [f"spaced digits {found} in {section['article_id']}"
+            for section in build_sections(parsed) for line in section["lines"]
+            for found in SPACED_DIGITS_PATTERN.findall(line["text"])]
+
+
+# Print the reading order warnings of all laws (they do not stop saving).
+def print_reading_warnings(parsed_documents: list[dict]) -> None:
+    checks = [find_clause_number_warnings, find_stray_definition_warnings, find_spaced_digit_warnings]
+    warnings = [warning for check in checks for parsed in parsed_documents for warning in check(parsed)]
+    print(f"\nreading warnings ({len(warnings)}), please check by eye:")
+    for warning in warnings:
+        print(f"  {warning}")
+
+
 # Print the five sample chunked sections in full.
 def print_sample_chunks(chunks: list[dict]) -> None:
     print("\n===== sample chunks =====")
@@ -124,6 +172,7 @@ def print_chunk_report(parsed_documents: list[dict], chunks: list[dict], problem
     print(f"\nmoved article titles ({len(moved_titles)}), please check by eye:")
     for doc_id, item in moved_titles:
         print(f"  {doc_id}: article {item['from_number']} -> article {item['to_number']} -> {item['title']}")
+    print_reading_warnings(parsed_documents)
     print(f"\nproblems ({len(problems)}):")
     for problem in problems:
         print(f"  {problem}")

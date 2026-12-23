@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import pymupdf
 import pytest
 
 from config.settings import get_settings
@@ -14,6 +15,7 @@ from ingestion.cleaner_chunker import (
     find_quoted_heading_warnings,
     find_repeated_lines,
     fix_parentheses_spaces,
+    fix_reversed_article_numbers,
     fix_spacing_errors,
     is_page_number_line,
     is_protected_line,
@@ -27,12 +29,14 @@ from ingestion.pdf_extractor import (
     attach_diacritics_to_letters,
     build_line_text,
     build_table_grid,
+    extract_page_text,
     extract_pdf,
     find_table_cell,
     find_unexpected_characters,
     format_table_as_markdown,
     group_cells_into_tables,
     mark_space_next_to_letter,
+    move_late_blocks_up,
     normalize_presentation_forms,
     replace_persian_letters,
     resolve_glyph_text,
@@ -524,6 +528,35 @@ def test_glued_and_split_words_are_corrected_and_counted():
     ("مو اقعها", "مواقعها"),
     ("تو افرها", "توافرها"),
     ("رياض ية", "رياضية"),
+    ("الو اقف", "الواقف"),
+    ("الو اقع", "الواقع"),
+    ("الو اقعة", "الواقعة"),
+    ("الو كالة", "الوكالة"),
+    ("سري ان", "سريان"),
+    ("الم دة", "المدة"),
+    ("مر اقب", "مراقب"),
+    ("تت وفر", "تتوفر"),
+    ("المنش أة", "المنشأة"),
+    ("المنش آت", "المنشآت"),
+    ("الفعالي ة", "الفعالية"),
+    ("الفعالي ات", "الفعاليات"),
+    ("الدول ة", "الدولة"),
+    ("الفضا ء", "الفضاء"),
+    ("الضر ر", "الضرر"),
+    ("ق رّر", "قرّر"),
+    ("ض ابط", "ضابط"),
+    ("ثلاث ين", "ثلاثين"),
+    ("عمّ ا", "عمّا"),
+    ("والشر كات", "والشركات"),
+    ("إل ى", "إلى"),
+    ("ف ي", "في"),
+    ("ب الكلمات", "بالكلمات"),
+    ("ا لقطاع", "القطاع"),
+    ("ب المحافظة", "بالمحافظة"),
+    ("و الإلكترونية", "والإلكترونية"),
+    ("و ضابط", "وضابط"),
+    ("و الجهة", "والجهة"),
+    ("و تقديم", "وتقديم"),
 ])
 def test_each_spacing_correction(wrong, right):
     assert fix_spacing_errors(wrong)[0] == right
@@ -533,3 +566,53 @@ def test_each_spacing_correction(wrong, right):
 @pytest.mark.parametrize("text", ["يعتمد مجلس الوزراء الموعد القادم.", "وقرارمجلس", "قرارمجلسُ", "المو افقون"])
 def test_normal_words_are_not_changed(text):
     assert fix_spacing_errors(text) == (text, {})
+
+
+# بيعمل بلوكات نصية وهمية بترتيب كتابتها: كل واحد (النص، ارتفاعه في الصفحة).
+def make_blocks(items: list[tuple[str, float]]) -> list[dict]:
+    return [{"order": order, "text": text, "baseline": baseline, "size": 16.0} for order, (text, baseline) in enumerate(items)]
+
+
+# البلوك اللي اتكتب آخر حاجة ومكانه أعلى بيرجع مكانه، والـ (footer) مكانه ما بيتغيرش.
+@pytest.mark.parametrize("written, expected", [
+    ([("footer", 900), ("1", 100), ("3", 500), ("4", 800), ("2", 300)], ["footer", "1", "2", "3", "4"]),
+    ([("footer", 900), ("2", 600), ("3", 800), ("1", 100), ("1b", 130)], ["footer", "1", "1b", "2", "3"]),
+])
+def test_late_block_returns_to_its_place(written, expected):
+    assert [block["text"] for block in move_late_blocks_up(make_blocks(written), 850)] == expected
+
+
+# صفحة التعريفات بعمودين (نط لفوق كام سطر بس) بتفضل بنفس ترتيبها.
+def test_two_column_definitions_keep_their_order():
+    blocks = make_blocks([("مصطلح 1", 100), ("تعريف 1", 100), ("تكملة 1", 170), ("مصطلح 2", 200), ("تعريف 2", 200),
+                          ("مصطلح 3", 290), ("سطر 2", 310), ("تعريف 3", 250)])
+    assert move_late_blocks_up(blocks, 850) == blocks
+
+
+# الرقم المقلوب بيتصلح بعد "المادة" بس.
+def test_reversed_article_number_is_fixed_only_after_the_article_word():
+    assert fix_reversed_article_numbers("من المادة ( 7 1 ) .") == "من المادة (17) ."
+    assert fix_reversed_article_numbers("المادة (7 1 ).") == "المادة (17)."
+    assert fix_reversed_article_numbers("البند ( 7 1 )") == "البند ( 7 1 )"
+    assert fix_reversed_article_numbers("المادة (71)") == "المادة (71)"
+
+
+# بيعمل صفحة (PDF) صغيرة في الذاكرة ويكتب فيها الكلمات بالترتيب: كل واحدة (النص، مكانها الأفقي، ارتفاعها).
+def make_pdf_page(words: list[tuple[str, float, float]]) -> pymupdf.Page:
+    page = pymupdf.open().new_page()
+    for text, x, y in words:
+        page.insert_text((x, y), text, fontsize=12)
+    return page
+
+
+# استخراج الصفحة بيرجّع البلوك اللي اتكتب متأخر لمكانه.
+def test_extract_page_text_moves_a_late_block_up():
+    page = make_pdf_page([("first", 100, 100), ("third", 100, 600), ("second", 100, 300)])
+    assert extract_page_text(page) == "first\nsecond\nthird"
+
+
+# صفحة العمودين بتطلع من الاستخراج بترتيب كتابتها مش بترتيبها الرأسي.
+def test_extract_page_text_keeps_two_column_order():
+    page = make_pdf_page([("termone", 400, 100), ("defone", 100, 100), ("more", 100, 120),
+                          ("deftwo", 100, 200), ("defthree", 100, 220), ("termtwo", 400, 200)])
+    assert extract_page_text(page) == "defone termone\nmore\ndeftwo\ndefthree\ntermtwo"

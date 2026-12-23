@@ -284,6 +284,15 @@ def test_pipeline_report_prints_spacing_corrections(capsys):
     assert "قرارمجلس -> قرار مجلس: 3" in capsys.readouterr().out
 
 
+# The full pipeline report prints the reading warnings.
+def test_pipeline_report_prints_reading_warnings(capsys):
+    parsed = {**make_parsed(["1. نص.", "3. نص."]), "moved_titles": [], "spacing_fixes": Counter()}
+    chunks, _ = chunk_document(parsed, TOKENIZER, 50, 5)
+    pipeline.print_chunk_report([parsed], chunks, [], 0)
+    output = capsys.readouterr().out
+    assert "reading warnings (1)" in output and "clause numbers [1, 3]" in output
+
+
 # The caption of a row is written after the header and before the row.
 def test_table_caption_is_in_the_search_text():
     row = {"kind": "row", "text": "م: 1.", "caption": "كرة السلة:"}
@@ -423,3 +432,28 @@ def test_real_repealed_titles_and_quoted_articles():
     assert all(line["text"] != "العقوبات" for line in horses[9]["lines"])
     telecom = next(article for article in documents["federal-decree-law-3-2003"]["articles"] if article["number"] == 80)
     assert "المادة (4)" in [line["text"] for line in telecom["lines"]]
+
+
+# Each reading order check catches a mistake written by hand and accepts the correct text.
+@pytest.mark.parametrize("check, right_lines, wrong_lines", [
+    (pipeline.find_clause_number_warnings, ["1. نص.", "2. نص.", "3. نص."], ["1. نص.", "3. نص."]),
+    (pipeline.find_clause_number_warnings, ["1. نص.", "2. نص."], ["1. نص.", "2. نص.", "2. نص."]),
+    (pipeline.find_stray_definition_warnings, ["نص المادة."], ["الوزير : وزير الداخلية."]),
+    (pipeline.find_spaced_digit_warnings, ["المادة (17)."], ["المادة ( 7 1 )."]),
+])
+def test_reading_checks_catch_mistakes(check, right_lines, wrong_lines):
+    assert check(make_parsed(right_lines)) == []
+    assert len(check(make_parsed(wrong_lines))) == 1
+
+
+# The misplaced blocks of the two real pages are back inside their own articles.
+@needs_real_data
+def test_real_blocks_are_in_their_articles():
+    documents = {parsed["doc_id"]: parsed for parsed in parse_real_documents()}
+    waqf = {article["number"]: article["lines"] for article in documents["federal-law-5-2018"]["articles"]}
+    assert [clause["lines"][0]["text"][:2] for clause in split_into_clauses(waqf[21])] == ["1.", "2.", "3."]
+    assert all("فإذا لم يعين الورثة" not in line["text"] for line in waqf[23])
+    security = {article["number"]: "\n".join(line["text"] for line in article["lines"])
+                for article in documents["federal-law-8-2014"]["articles"]}
+    assert "الجمهور الرياضي :" in security[1] and "الجمهور الرياضي :" not in security[4]
+    assert "(17)" in security[18] and "(17)" in security[19]
