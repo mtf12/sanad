@@ -11,10 +11,15 @@ RESULT_FIELDS = ["chunk_id", "article_id", "law_name", "category", "article_numb
                  "legal_status", "score", "display_text", "search_text"]
 
 
-# Find the chunks closest in meaning to the question.
-def search_laws(question: str, model, client, settings: Settings) -> list[dict]:
+# Reject a question that is empty or only spaces.
+def check_question(question: str) -> None:
     if not question.strip():
         raise ValueError("The question is empty")
+
+
+# Find the chunks closest in meaning to the question.
+def search_laws(question: str, model, client, settings: Settings) -> list[dict]:
+    check_question(question)
     query_vector = embed_texts(model, [question], settings.embedding_batch_size)[0]
     chunks = find_nearest_chunks(client, settings.collection_name, query_vector, settings.search_top_k)
     return [{field: chunk[field] for field in RESULT_FIELDS} for chunk in chunks]
@@ -31,6 +36,7 @@ def print_results(results: list[dict]) -> None:
 
 # Open the index, load the model, search and print.
 def run_search(question: str, settings: Settings) -> None:
+    check_question(question)
     client = open_vector_store(settings.index_dir)
     if not client.collection_exists(settings.collection_name):
         client.close()

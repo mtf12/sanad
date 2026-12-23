@@ -1,13 +1,17 @@
 # Test the vector store, the index checks and the search without the real model.
 
+import json
+
 import pytest
-from qdrant_client import QdrantClient
+from qdrant_client import QdrantClient, models
 
 from config.settings import Settings
 from retrieval import search
-from retrieval.embedding import load_embedding_model
-from retrieval.vector_store import build_point_id, create_collection, find_nearest_chunks, save_chunks_to_store
-from scripts.build_index import check_vectors, load_chunks
+from retrieval.embedding import embed_texts, load_embedding_model
+from retrieval.vector_store import (build_point_id, create_collection, find_nearest_chunks, open_vector_store,
+                                    save_chunks_to_store)
+from scripts import build_index
+from scripts.build_index import VECTOR_SIZE, check_vectors, load_chunks
 
 COLLECTION = "test_laws"
 
@@ -23,6 +27,31 @@ def make_chunk(chunk_id: str, section_type: str = "article", legal_status: str =
 def fill_collection(client: QdrantClient, chunks: list[dict], vectors: list[list[float]]) -> None:
     create_collection(client, COLLECTION, 3)
     save_chunks_to_store(client, COLLECTION, chunks, vectors)
+
+
+# Stand in for the model: record the encode options and give every text the same vector.
+class FakeModel:
+    def __init__(self, vector: list[float]):
+        self.vector = vector
+        self.encode_options = {}
+
+    def encode(self, texts, **options):
+        self.encode_options = options
+        return FakeVectors([self.vector for _ in texts])
+
+    def tokenizer(self, texts, **options):
+        return {"input_ids": [[0] for _ in texts]}
+
+
+# Stand in for the array the model returns.
+class FakeVectors(list):
+    def tolist(self):
+        return list(self)
+
+
+# Fail the test if a step that should not be reached is called.
+def fail_if_called(*args):
+    raise AssertionError("This step should not be reached")
 
 
 # The nearest chunk comes first, preambles are left out and repealed chunks keep their status.
@@ -54,6 +83,39 @@ def test_create_collection_removes_old_points():
     assert client.count(COLLECTION).count == 1
 
 
+# The collection compares vectors with cosine distance.
+def test_create_collection_uses_cosine_distance():
+    client = QdrantClient(":memory:")
+    create_collection(client, COLLECTION, 3)
+    assert client.get_collection(COLLECTION).config.params.vectors.distance == models.Distance.COSINE
+
+
+# The model is asked for normalized vectors.
+def test_embed_texts_asks_for_normalized_vectors():
+    model = FakeModel([1.0, 0.0, 0.0])
+    embed_texts(model, ["نص"], 1)
+    assert model.encode_options["normalize_embeddings"] is True
+
+
+# A NaN vector stops the build and the old index stays untouched.
+def test_build_index_keeps_old_index_on_bad_vectors(tmp_path, monkeypatch):
+    settings = Settings(chunks_data_dir=tmp_path / "chunks", index_dir=tmp_path / "index", collection_name=COLLECTION)
+    settings.chunks_data_dir.mkdir()
+    (settings.chunks_data_dir / "law.jsonl").write_text(json.dumps(make_chunk("new")), encoding="utf-8")
+    client = open_vector_store(settings.index_dir)
+    fill_collection(client, [make_chunk("old")], [[1, 0, 0]])
+    bad_model = FakeModel([float("nan")] + [0.0] * (VECTOR_SIZE - 1))
+    monkeypatch.setattr(build_index, "open_vector_store", lambda index_dir: client)
+    monkeypatch.setattr(build_index, "load_embedding_model", lambda model_path: bad_model)
+    with pytest.raises(ValueError, match="NaN"):
+        build_index.build_index(settings)
+    client.close()
+    client = open_vector_store(settings.index_dir)
+    assert client.count(COLLECTION).count == 1
+    assert client.retrieve(COLLECTION, ids=[build_point_id("old")])[0].payload == make_chunk("old")
+    client.close()
+
+
 # Wrong length, NaN and missing vectors are all caught.
 @pytest.mark.parametrize("vectors", [[[1.0, 0.0], [1.0, 0.0, 0.0]],
                                      [[float("nan"), 0.0, 0.0], [1.0, 0.0, 0.0]],
@@ -71,13 +133,31 @@ def test_search_laws_returns_result_fields(monkeypatch):
     settings = Settings(collection_name=COLLECTION, search_top_k=1)
     results = search.search_laws("سؤال", None, client, settings)
     assert [result["chunk_id"] for result in results] == ["near"]
-    assert list(results[0]) == search.RESULT_FIELDS
+    assert list(results[0]) == ["chunk_id", "article_id", "law_name", "category", "article_number",
+                                "article_title", "legal_status", "score", "display_text", "search_text"]
 
 
 # An empty question is rejected before anything else.
 def test_search_laws_rejects_empty_question():
     with pytest.raises(ValueError, match="empty"):
         search.search_laws("   ", None, None, Settings())
+
+
+# Searching without an index says how to build it.
+def test_run_search_without_index(tmp_path, monkeypatch):
+    monkeypatch.setattr(search, "load_embedding_model", fail_if_called)
+    settings = Settings(index_dir=tmp_path / "index", collection_name=COLLECTION)
+    with pytest.raises(RuntimeError, match=r"Run first: python -m scripts\.build_index"):
+        search.run_search("سؤال", settings)
+
+
+# An empty question is rejected before the store is opened or the model is loaded.
+@pytest.mark.parametrize("question", ["", "   "])
+def test_run_search_rejects_empty_question_first(question, monkeypatch):
+    monkeypatch.setattr(search, "open_vector_store", fail_if_called)
+    monkeypatch.setattr(search, "load_embedding_model", fail_if_called)
+    with pytest.raises(ValueError, match="empty"):
+        search.run_search(question, Settings())
 
 
 # Missing chunk files and a missing model folder give clear errors.
