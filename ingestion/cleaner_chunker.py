@@ -469,9 +469,12 @@ def parse_document_structure(document: dict, cleaned_lines: list[dict]) -> dict:
     }
 
 
-# Load the tokenizer of the embedding model once, without cutting long texts.
-def load_tokenizer(tokenizer_name: str) -> Tokenizer:
-    tokenizer = Tokenizer.from_pretrained(tokenizer_name)
+# Load the tokenizer from the embedding model folder, without cutting long texts.
+def load_tokenizer(model_path: Path) -> Tokenizer:
+    tokenizer_path = model_path / "tokenizer.json"
+    if not tokenizer_path.is_file():
+        raise FileNotFoundError(f"Tokenizer file not found: {tokenizer_path}")
+    tokenizer = Tokenizer.from_file(str(tokenizer_path))
     tokenizer.no_truncation()
     tokenizer.no_padding()
     return tokenizer
@@ -637,7 +640,7 @@ def find_file_name_mismatches(results: list[dict]) -> list[str]:
 
 
 # Run the full report: clean, read structure, check ids and measure lengths for all files.
-def run_cleaning_report(extracted_dir: Path, tokenizer_name: str, max_chunk_tokens: int) -> None:
+def run_cleaning_report(extracted_dir: Path, model_path: Path, max_chunk_tokens: int) -> None:
     json_paths = sorted(extracted_dir.rglob("*.json"))
     if not json_paths:
         raise FileNotFoundError(f"No extracted JSON files found in: {extracted_dir}")
@@ -647,11 +650,11 @@ def run_cleaning_report(extracted_dir: Path, tokenizer_name: str, max_chunk_toke
     print_cleaning_report(results)
     print_structure_report(results, find_doc_id_problems(parsed_documents), find_file_name_mismatches(results))
     print_quoted_heading_report(find_quoted_heading_warnings(parsed_documents))
-    tokenizer = load_tokenizer(tokenizer_name)
+    tokenizer = load_tokenizer(model_path)
     lengths = measure_section_lengths(parsed_documents, tokenizer)
     print_length_report(summarize_lengths(lengths), max_chunk_tokens)
 
 
 if __name__ == "__main__":
     settings = get_settings()
-    run_cleaning_report(settings.extracted_data_dir, settings.embedding_tokenizer_name, settings.max_chunk_tokens)
+    run_cleaning_report(settings.extracted_data_dir, settings.embedding_model_path, settings.max_chunk_tokens)

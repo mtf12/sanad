@@ -9,6 +9,7 @@ venv/
 data/raw/
 data/held_out/
 data/processed/
+data/index/
 data/datasets/
 eval/results/
 *.log

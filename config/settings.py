@@ -25,10 +25,14 @@ class Settings(BaseSettings):  # يعرّف كلاس (Settings) وارثاً م�
     processed_data_dir: Path = BASE_DIR / "data" / "processed"  # يحدد مسار حفظ البيانات المعالجة والمقطعة
     extracted_data_dir: Path = BASE_DIR / "data" / "processed" / "extracted"  # يحدد مسار حفظ النصوص المستخرجة من ملفات (PDF)
 
-    embedding_tokenizer_name: str = "BAAI/bge-m3"  # يحدد اسم الـ (tokenizer) المستخدم في قياس أطوال النصوص بالـ (tokens)
+    embedding_model_path: Path = Path("/Users/mac/Documents/Projects/VS Code/uora-assistant/models/bge-m3")  # يحدد مسار فولدر موديل الـ (embedding) الموجود على الجهاز (قراءة بس)
     max_chunk_tokens: int = 512  # يحدد الحد الأقصى لحجم الـ (chunk) بالـ (tokens) (قرار محمد)
     max_overlap_tokens: int = 76  # يحدد الحد الأقصى للـ (overlap) بالـ (tokens) بين أجزاء المادة الواحدة (15% من 512)
     chunks_data_dir: Path = BASE_DIR / "data" / "processed" / "chunks"  # يحدد مسار حفظ ملفات الـ (chunks) بصيغة (jsonl)
+    index_dir: Path = BASE_DIR / "data" / "index"  # يحدد مسار حفظ فهرس (Qdrant) المحلي
+    collection_name: str = "sanad_laws"  # يحدد اسم الـ (collection) جوه (Qdrant)
+    embedding_batch_size: int = 4  # يحدد عدد النصوص اللي بتتحول لـ (vectors) في المرة الواحدة
+    search_top_k: int = 5  # يحدد عدد النتايج اللي البحث بيرجعها
 
 
 # دالة تنشئ وترجع نسخة جاهزة من إعدادات المشروع (Settings)

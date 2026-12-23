@@ -192,7 +192,7 @@ def save_chunks(chunks_by_document: list[list[dict]], chunks_dir: Path) -> None:
 # Chunk all laws, check and report them, and save only when there are no problems.
 def run_pipeline(settings: Settings) -> bool:
     parsed_documents = load_parsed_documents(settings.extracted_data_dir)
-    tokenizer = load_tokenizer(settings.embedding_tokenizer_name)
+    tokenizer = load_tokenizer(settings.embedding_model_path)
     chunks_by_document, problems, size_split_count = [], [], 0
     for parsed in parsed_documents:
         chunks, split_count = chunk_document(parsed, tokenizer, settings.max_chunk_tokens, settings.max_overlap_tokens)

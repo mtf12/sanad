@@ -18,7 +18,7 @@ jobs: # يحدد المهام (jobs) اللي هتتنفذ في الـ (workflow
           python-version: "3.11" # يثبت إصدار (3.11) ليتوافق مع بيئة العمل الحالية
 
       - name: Install dependencies # اسم الخطوة الثالثة لتثبيت المكتبات المطلوبة للتشغيل والاختبار
-        run: python -m pip install --upgrade pip && pip install pytest pydantic-settings "tokenizers==0.13.2" "pymupdf>=1.28.2,<3" "python-bidi>=0.5,<0.7" # يحدث (pip) ويثبت المكتبات الأساسية
+        run: python -m pip install --upgrade pip && pip install pytest pydantic-settings "tokenizers==0.23.3" "pymupdf==2.2" "python-bidi>=0.5,<0.7" "qdrant-client==1.21.0" # يحدث (pip) ويثبت المكتبات الأساسية
 
       - name: Run smoke tests # اسم الخطوة الرابعة لتشغيل اختبارات الـ (pytest)
         run: python -m pytest -v # يشغل (pytest) بوضع تفصيلي (-v) ويضيف جذر المشروع تلقائياً للمسارات
