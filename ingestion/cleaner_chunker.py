@@ -41,6 +41,36 @@ GREGORIAN_MONTHS = {
     "يوليو": 7, "أغسطس": 8, "سبتمبر": 9, "أكتوبر": 10, "نوفمبر": 11, "ديسمبر": 12,
 }
 BULLET_START_PATTERN = re.compile(r"^(?:\d+|[أ-ي])\s*[\.\-)]")
+# Exact words that the extraction glued together or split apart, with their correct form.
+SPACING_CORRECTIONS = {
+    "قرارمجلس": "قرار مجلس",
+    "إصدارالتراخيص": "إصدار التراخيص",
+    "النشروالسريان": "النشر والسريان",
+    "دارالعبادة": "دار العبادة",
+    "نشرالقانون": "نشر القانون",
+    "نشرالمرسوم": "نشر المرسوم",
+    "أجرالناظر": "أجر الناظر",
+    "الناظرالسابق": "الناظر السابق",
+    "القراروالعمل": "القرار والعمل",
+    "نشرالقراروالعمل": "نشر القرار والعمل",
+    "توفرالدخول": "توفر الدخول",
+    "قصرالرئاسة": "قصر الرئاسة",
+    "المو افق": "الموافق",
+    "المو افقة": "الموافقة",
+    "المو افقات": "الموافقات",
+    "لمو افقة": "لموافقة",
+    "مو افقة": "موافقة",
+    "مو افاة": "موافاة",
+    "المو اقع": "المواقع",
+    "والمو اقع": "والمواقع",
+    "مو اقعها": "مواقعها",
+    "تو افرها": "توافرها",
+    "رياض ية": "رياضية",
+}
+# Match a correction only as whole words (Arabic diacritics count as part of the word).
+SPACING_ERROR_PATTERN = re.compile(
+    r"(?<![\w\u064b-\u065f\u0670])(?:" + "|".join(map(re.escape, SPACING_CORRECTIONS)) + r")(?![\w\u064b-\u065f\u0670])"
+)
 HEADING_TITLE_MAX_WORDS = 10
 PERSON_NAME_MAX_WORDS = 6
 SIGNATURE_TITLE_MAX_WORDS = 8
@@ -57,9 +87,9 @@ def load_extracted_document(json_path: Path) -> dict:
     return json.loads(json_path.read_text(encoding="utf-8"))
 
 
-# Remove a page number at the start or end of a line (used only for comparing lines).
+# Remove a page number (at most 3 digits) at the start or end of a line, only for comparing lines.
 def remove_page_number_from_edges(text: str) -> str:
-    without_number = re.sub(r"^\s*\d+\s+|\s+\d+\s*$", "", text)
+    without_number = re.sub(r"^\s*\d{1,3}\s+|\s+\d{1,3}\s*$", "", text)
     return " ".join(without_number.split())
 
 
@@ -71,6 +101,8 @@ def is_page_number_line(text: str) -> bool:
 # Tell if the line is an article, part, chapter, annex, signature or table line that must never be removed.
 def is_protected_line(text: str) -> bool:
     stripped = text.strip()
+    if stripped == "|":
+        return False
     if stripped.startswith("|"):
         return True
     patterns = [ARTICLE_HEADING_PATTERN, PART_HEADING_PATTERN, CHAPTER_HEADING_PATTERN, ANNEX_HEADING_PATTERN, SIGNATURE_START_PATTERN]
@@ -97,11 +129,19 @@ def fix_parentheses_spaces(text: str) -> tuple[str, int]:
     return re.subn(r"\(\s+(\d+)\s*\)|\(\s*(\d+)\s+\)", lambda match: f"({match.group(1) or match.group(2)})", text)
 
 
-# Remove tatweel and extra spaces from a line and fix spaces inside brackets.
-def clean_line_text(text: str) -> tuple[str, int]:
+# Correct the known glued and split words and count every correction.
+def fix_spacing_errors(text: str) -> tuple[str, Counter]:
+    found_words = Counter(SPACING_ERROR_PATTERN.findall(text))
+    return SPACING_ERROR_PATTERN.sub(lambda match: SPACING_CORRECTIONS[match.group()], text), found_words
+
+
+# Remove tatweel and extra spaces from a line, then fix known word spacing and spaces inside brackets.
+def clean_line_text(text: str) -> tuple[str, int, Counter]:
     text = text.replace("ـ", "")
     text = " ".join(text.split())
-    return fix_parentheses_spaces(text)
+    text, spacing_fixes = fix_spacing_errors(text)
+    text, parentheses_fix_count = fix_parentheses_spaces(text)
+    return text, parentheses_fix_count, spacing_fixes
 
 
 # Clean all pages of a file into one list of lines that keep their page numbers.
@@ -110,6 +150,7 @@ def clean_document(document: dict) -> tuple[list[dict], dict]:
     cleaned_lines = []
     removed_lines = []
     parentheses_fix_count = 0
+    spacing_fixes = Counter()
     for page in document["pages"]:
         for raw_line in page["text"].split("\n"):
             if not raw_line.strip():
@@ -118,10 +159,12 @@ def clean_document(document: dict) -> tuple[list[dict], dict]:
             if is_page_number_line(raw_line) or is_repeated:
                 removed_lines.append({"page_number": page["page_number"], "text": raw_line.strip()})
                 continue
-            text, fix_count = clean_line_text(raw_line)
+            text, fix_count, line_spacing_fixes = clean_line_text(raw_line)
             parentheses_fix_count += fix_count
+            spacing_fixes += line_spacing_fixes
             cleaned_lines.append({"page_number": page["page_number"], "text": text})
-    return cleaned_lines, {"removed_lines": removed_lines, "parentheses_fix_count": parentheses_fix_count}
+    stats = {"removed_lines": removed_lines, "parentheses_fix_count": parentheses_fix_count, "spacing_fixes": spacing_fixes}
+    return cleaned_lines, stats
 
 
 # Say what kind of line this is: article, part, chapter, annex, signature, separator or text.
@@ -185,6 +228,17 @@ def extract_doc_id(lines: list[str]) -> str | None:
             if arabic_type.replace(" ", "") == legislation_type.replace(" ", ""):
                 return f"{slug}-{number}-{year}"
     return None
+
+
+# Join the title lines at the top of the preamble into the law name.
+def extract_law_name(lines: list[str]) -> str | None:
+    title_lines = []
+    for line in lines:
+        if title_lines and line.startswith(("نحن", "مجلس الوزراء")):
+            break
+        if title_lines or LEGISLATION_TITLE_PATTERN.match(line):
+            title_lines.append(line)
+    return " ".join(title_lines) or None
 
 
 # Read the number and the "bis" suffix (مكرراً) from an article heading line.
@@ -252,6 +306,16 @@ def is_last_article_empty(state: dict) -> bool:
     return bool(articles) and not articles[-1]["lines"] and articles[-1]["title"] is None
 
 
+# Take back a title of one or two lines written at the end of an article, before the next article heading.
+def take_title_before_heading(lines: list[dict]) -> str | None:
+    for size in (1, 2):
+        if len(lines) > size and lines[-size - 1]["text"].endswith(".") and all(is_article_title(line["text"]) for line in lines[-size:]):
+            title = " ".join(line["text"] for line in lines[-size:])
+            del lines[-size:]
+            return title
+    return None
+
+
 # Start a new article, keep a quoted heading as text, or take the title written before article 1 from the preamble.
 def handle_article_line(state: dict, line: dict) -> None:
     number, suffix = read_article_heading(line["text"])
@@ -269,9 +333,16 @@ def handle_article_line(state: dict, line: dict) -> None:
     if is_last_article_empty(state) and (articles[-1]["number"], articles[-1]["suffix"]) == (number, suffix):
         articles.pop()
     title = None
+    moved_title = take_title_before_heading(articles[-1]["lines"]) if articles else None
     if not articles and state["preamble"] and is_article_title(state["preamble"][-1]["text"]):
         title = state["preamble"].pop()["text"]
-    articles.append({"number": number, "title": title, "part": state["part"], "chapter": state["chapter"], "suffix": suffix, "lines": []})
+    if moved_title:
+        state["moved_titles"].append({
+            "from_number": f"{articles[-1]['number']} {articles[-1]['suffix']}".strip(),
+            "to_number": f"{number} {suffix}".strip(),
+            "title": moved_title,
+        })
+    articles.append({"number": number, "title": title or moved_title, "part": state["part"], "chapter": state["chapter"], "suffix": suffix, "lines": []})
     state["current_lines"] = articles[-1]["lines"]
     state["mode"] = "article"
     state["pending_title"] = "article" if title is None else None
@@ -280,7 +351,8 @@ def handle_article_line(state: dict, line: dict) -> None:
 # Use the line as the title of the last article, part or chapter if one is waiting for a title.
 def apply_pending_title(state: dict, text: str) -> None:
     if state["pending_title"] == "article":
-        state["articles"][-1]["title"] = text
+        article = state["articles"][-1]
+        article["title"] = f"{article['title']} - {text}" if article["title"] else text
     elif state["pending_title"] == "part":
         state["part"] = f"{state['part']} - {text}"
     else:
@@ -332,7 +404,7 @@ def parse_document_structure(document: dict, cleaned_lines: list[dict]) -> dict:
     state = {
         "mode": "preamble", "preamble": preamble, "articles": [], "annexes": [], "signature_lines": [],
         "current_lines": preamble, "part": None, "chapter": None, "pending_title": None, "previous_type": None,
-        "quoted_headings": [],
+        "quoted_headings": [], "moved_titles": [],
     }
     for line in cleaned_lines:
         line_type = find_line_type(line["text"])
@@ -350,10 +422,12 @@ def parse_document_structure(document: dict, cleaned_lines: list[dict]) -> dict:
         "file_name": document["file_name"],
         "category": document["category"],
         "doc_id": extract_doc_id([line["text"] for line in preamble]),
+        "law_name": extract_law_name([line["text"] for line in preamble]),
         "preamble": preamble,
         "articles": state["articles"],
         "annexes": state["annexes"],
         "quoted_headings": state["quoted_headings"],
+        "moved_titles": state["moved_titles"],
         "issue_date": extract_issue_date(state["signature_lines"], document["file_name"]),
     }
 

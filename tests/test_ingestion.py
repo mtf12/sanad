@@ -8,16 +8,20 @@ from ingestion.cleaner_chunker import (
     extract_doc_id,
     explain_token_limit,
     extract_issue_date,
+    extract_law_name,
     find_article_number_problems,
     find_doc_id_problems,
     find_quoted_heading_warnings,
     find_repeated_lines,
     fix_parentheses_spaces,
+    fix_spacing_errors,
     is_page_number_line,
     is_protected_line,
     load_extracted_document,
     parse_document_structure,
+    remove_page_number_from_edges,
     summarize_lengths,
+    take_title_before_heading,
 )
 from ingestion.pdf_extractor import (
     attach_diacritics_to_letters,
@@ -265,7 +269,7 @@ def test_article_continues_across_pages_and_lines_keep_their_page():
 def test_empty_document_returns_empty_lines():
     cleaned_lines, stats = clean_document(make_document([]))
     assert cleaned_lines == []
-    assert stats == {"removed_lines": [], "parentheses_fix_count": 0}
+    assert stats == {"removed_lines": [], "parentheses_fix_count": 0, "spacing_fixes": {}}
 
 
 SAMPLE_LAW = """قانون اتحادي رقم (4) لسنة 2023
@@ -427,3 +431,105 @@ def test_real_document_structure():
     assert parsed["articles"][1]["title"] == "أهداف القانون"
     assert not any(line["text"].endswith("القرآن الكريم 3") for article in parsed["articles"] for line in article["lines"])
     assert parsed["doc_id"] == "federal-law-1-2018"
+
+
+# اسم القانون بيتجمع من سطرين أو تلاتة ويقف عند "نحن" أو "مجلس الوزراء".
+def test_law_name_is_joined_from_the_title_lines():
+    assert extract_law_name(["قانون اتحادي رقم (5) لسنة 2001م", "في شأن شبكة", "نحن زايد"]) == "قانون اتحادي رقم (5) لسنة 2001م في شأن شبكة"
+    lines = ["قرارمجلس الوزراء رقم (31) لسنة 2015", "بشأن اللائحة", "التنفيذية", "مجلس الوزراء:", "بعد الاطلاع"]
+    assert extract_law_name(lines) == "قرارمجلس الوزراء رقم (31) لسنة 2015 بشأن اللائحة التنفيذية"
+    assert extract_law_name([]) is None
+
+
+# السطر اللي هو "|" لوحده ومتكرر في كل الصفحات بيتشال.
+def test_lone_pipe_lines_are_removed():
+    assert not is_protected_line("|")
+    assert is_protected_line("| 1 | نص |")
+    cleaned_lines, _ = clean_document(make_document(["|\nنص أول", "|\nنص ثان"]))
+    assert [line["text"] for line in cleaned_lines] == ["نص أول", "نص ثان"]
+
+
+# العنوان المكتوب قبل رقم المادة بيروح للمادة الجديدة.
+def test_title_before_heading_moves_to_the_new_article():
+    parsed = parse_lines(["المادة (1)", "نص أول.", "العقوبات", "المادة (2)", "نص ثان."])
+    assert [line["text"] for line in parsed["articles"][0]["lines"]] == ["نص أول."]
+    assert parsed["articles"][1]["title"] == "العقوبات"
+    assert parsed["moved_titles"] == [{"from_number": "1", "to_number": "2", "title": "العقوبات"}]
+
+
+# عنوان على سطرين، ومادة ليها عنوان قبل رقمها وعنوان بعده.
+def test_two_line_title_and_article_with_two_titles():
+    two_lines = parse_lines(["المادة (1)", "نص أول.", "شروط منح الموافقات", "للأغراض العلاجية", "المادة (2)", "نص ثان."])
+    assert two_lines["articles"][1]["title"] == "شروط منح الموافقات للأغراض العلاجية"
+    two_titles = parse_lines(["المادة (1)", "نص أول.", "الترخيص", "المادة (2)", "شروط الطالب", "نص ثان."])
+    assert two_titles["articles"][1]["title"] == "الترخيص - شروط الطالب"
+
+
+# مادة من غير سطور، وبند أخير من غير نقطة قبله، مفيش حاجة تتنقل.
+def test_nothing_moves_without_a_full_stop_before_the_title():
+    assert take_title_before_heading([]) is None
+    lines = [{"page_number": 1, "text": "يلتزم بما يأتي:"}, {"page_number": 1, "text": "الإخطار الفوري"}]
+    assert take_title_before_heading(lines) is None
+    assert len(lines) == 2
+
+
+# سطر العنوان اللي بيبدأ بسنة ما يتشالش حتى لو باقيه زي رأس الصفحة المتكرر.
+def test_title_line_starting_with_a_year_is_kept_in_the_law_name():
+    header = "بشأن إنشاء المجلس"
+    title = f"قرار مجلس الوزراء رقم (26) لسنة 2023 بشأن قرار لسنة\n2017 {header}\nنحن."
+    document = make_document([title, f"{header} 2\nنص.", f"{header} 3\nنص."])
+    cleaned_lines, _ = clean_document(document)
+    assert extract_law_name([line["text"] for line in cleaned_lines]).endswith(f"لسنة 2017 {header}")
+
+
+# رقم الصفحة (لحد 3 أرقام) لسه بيتشال من طرف رأس الصفحة، والسنة لأ.
+def test_page_number_at_the_edge_is_still_removed():
+    assert remove_page_number_from_edges("رأس الصفحة 125") == "رأس الصفحة"
+    assert remove_page_number_from_edges("7 رأس الصفحة") == "رأس الصفحة"
+    assert remove_page_number_from_edges("رأس لسنة 2017") == "رأس لسنة 2017"
+    cleaned_lines, stats = clean_document(make_document([f"رأس الصفحة {number}\nنص {number}." for number in (10, 11, 12)]))
+    assert len(stats["removed_lines"]) == 3 and len(cleaned_lines) == 3
+
+
+# الكلمة اللازقة بتتفصل والكلمة المتقسمة بتتجمع، وبيتعدوا، والتشكيل ما بيتغيرش.
+def test_glued_and_split_words_are_corrected_and_counted():
+    cleaned_lines, stats = clean_document(make_document(["يُنشر قرارمجلس في المو اقع.\nالمو افق: 24 / مايو / 2023م"]))
+    assert [line["text"] for line in cleaned_lines] == ["يُنشر قرار مجلس في المواقع.", "الموافق: 24 / مايو / 2023م"]
+    assert stats["spacing_fixes"] == {"قرارمجلس": 1, "المو اقع": 1, "المو افق": 1}
+    assert extract_issue_date([cleaned_lines[1]["text"]]) == "2023-05-24"
+
+
+# كل تصحيح في القايمة بيحوّل الشكل الغلط للشكل الصح.
+@pytest.mark.parametrize("wrong, right", [
+    ("قرارمجلس", "قرار مجلس"),
+    ("إصدارالتراخيص", "إصدار التراخيص"),
+    ("النشروالسريان", "النشر والسريان"),
+    ("دارالعبادة", "دار العبادة"),
+    ("نشرالقانون", "نشر القانون"),
+    ("نشرالمرسوم", "نشر المرسوم"),
+    ("أجرالناظر", "أجر الناظر"),
+    ("الناظرالسابق", "الناظر السابق"),
+    ("القراروالعمل", "القرار والعمل"),
+    ("نشرالقراروالعمل", "نشر القرار والعمل"),
+    ("توفرالدخول", "توفر الدخول"),
+    ("قصرالرئاسة", "قصر الرئاسة"),
+    ("المو افق", "الموافق"),
+    ("المو افقة", "الموافقة"),
+    ("المو افقات", "الموافقات"),
+    ("لمو افقة", "لموافقة"),
+    ("مو افقة", "موافقة"),
+    ("مو افاة", "موافاة"),
+    ("المو اقع", "المواقع"),
+    ("والمو اقع", "والمواقع"),
+    ("مو اقعها", "مواقعها"),
+    ("تو افرها", "توافرها"),
+    ("رياض ية", "رياضية"),
+])
+def test_each_spacing_correction(wrong, right):
+    assert fix_spacing_errors(wrong)[0] == right
+
+
+# السطر العادي، والكلمة اللي جزء من كلمة أطول، ما بيتغيروش.
+@pytest.mark.parametrize("text", ["يعتمد مجلس الوزراء الموعد القادم.", "وقرارمجلس", "قرارمجلسُ", "المو افقون"])
+def test_normal_words_are_not_changed(text):
+    assert fix_spacing_errors(text) == (text, {})

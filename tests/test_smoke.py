@@ -13,4 +13,4 @@ def test_smoke_settings_and_paths() -> None:
     assert isinstance(settings.raw_data_dir, Path)
     assert isinstance(settings.held_out_dir, Path)
     assert isinstance(settings.processed_data_dir, Path)
-    assert settings.max_article_chars > settings.chunk_overlap_chars
+    assert 0 < settings.max_overlap_tokens <= settings.max_chunk_tokens * 0.15

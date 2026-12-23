@@ -27,8 +27,8 @@ class Settings(BaseSettings):  # يعرّف كلاس (Settings) وارثاً م�
 
     embedding_tokenizer_name: str = "BAAI/bge-m3"  # يحدد اسم الـ (tokenizer) المستخدم في قياس أطوال النصوص بالـ (tokens)
     max_chunk_tokens: int = 512  # يحدد الحد الأقصى لحجم الـ (chunk) بالـ (tokens) (قرار محمد)
-    max_article_chars: int = 1500  # يحدد الحد الأقصى لعدد الحروف في المادة الواحدة قبل تقسيمها لأجزاء
-    chunk_overlap_chars: int = 150  # يحدد عدد الحروف المتداخلة (overlap) بين أجزاء المادة الطويلة
+    max_overlap_tokens: int = 76  # يحدد الحد الأقصى للـ (overlap) بالـ (tokens) بين أجزاء المادة الواحدة (15% من 512)
+    chunks_data_dir: Path = BASE_DIR / "data" / "processed" / "chunks"  # يحدد مسار حفظ ملفات الـ (chunks) بصيغة (jsonl)
 
 
 # دالة تنشئ وترجع نسخة جاهزة من إعدادات المشروع (Settings)
