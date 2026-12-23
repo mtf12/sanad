@@ -1,6 +1,8 @@
 # Test the vector store, the index checks and the search without the real model.
 
 import json
+from functools import partial
+from types import SimpleNamespace
 
 import pytest
 from qdrant_client import QdrantClient, models
@@ -29,24 +31,18 @@ def fill_collection(client: QdrantClient, chunks: list[dict], vectors: list[list
     save_chunks_to_store(client, COLLECTION, chunks, vectors)
 
 
-# Stand in for the model: record the encode options and give every text the same vector.
-class FakeModel:
-    def __init__(self, vector: list[float]):
-        self.vector = vector
-        self.encode_options = {}
-
-    def encode(self, texts, **options):
-        self.encode_options = options
-        return FakeVectors([self.vector for _ in texts])
-
-    def tokenizer(self, texts, **options):
-        return {"input_ids": [[0] for _ in texts]}
+# Record the encode options on the fake model and give every text the same vector.
+def fake_encode(model, vector: list[float], texts: list[str], **options):
+    model.encode_options = options
+    return SimpleNamespace(tolist=lambda: [vector for _ in texts])
 
 
-# Stand in for the array the model returns.
-class FakeVectors(list):
-    def tolist(self):
-        return list(self)
+# Stand in for the model with plain attributes.
+def make_fake_model(vector: list[float]) -> SimpleNamespace:
+    model = SimpleNamespace(encode_options={})
+    model.encode = partial(fake_encode, model, vector)
+    model.tokenizer = lambda texts, **options: {"input_ids": [[0] for _ in texts]}
+    return model
 
 
 # Fail the test if a step that should not be reached is called.
@@ -92,7 +88,7 @@ def test_create_collection_uses_cosine_distance():
 
 # The model is asked for normalized vectors.
 def test_embed_texts_asks_for_normalized_vectors():
-    model = FakeModel([1.0, 0.0, 0.0])
+    model = make_fake_model([1.0, 0.0, 0.0])
     embed_texts(model, ["نص"], 1)
     assert model.encode_options["normalize_embeddings"] is True
 
@@ -104,7 +100,7 @@ def test_build_index_keeps_old_index_on_bad_vectors(tmp_path, monkeypatch):
     (settings.chunks_data_dir / "law.jsonl").write_text(json.dumps(make_chunk("new")), encoding="utf-8")
     client = open_vector_store(settings.index_dir)
     fill_collection(client, [make_chunk("old")], [[1, 0, 0]])
-    bad_model = FakeModel([float("nan")] + [0.0] * (VECTOR_SIZE - 1))
+    bad_model = make_fake_model([float("nan")] + [0.0] * (VECTOR_SIZE - 1))
     monkeypatch.setattr(build_index, "open_vector_store", lambda index_dir: client)
     monkeypatch.setattr(build_index, "load_embedding_model", lambda model_path: bad_model)
     with pytest.raises(ValueError, match="NaN"):
@@ -135,6 +131,16 @@ def test_search_laws_returns_result_fields(monkeypatch):
     assert [result["chunk_id"] for result in results] == ["near"]
     assert list(results[0]) == ["chunk_id", "article_id", "law_name", "category", "article_number",
                                 "article_title", "legal_status", "score", "display_text", "search_text"]
+
+
+# A given top_k is used instead of the setting.
+def test_search_laws_uses_given_top_k(monkeypatch):
+    client = QdrantClient(":memory:")
+    fill_collection(client, [make_chunk("near"), make_chunk("far")], [[1, 0, 0], [0, 1, 0]])
+    monkeypatch.setattr(search, "embed_texts", lambda model, texts, batch_size: [[1, 0, 0]])
+    settings = Settings(collection_name=COLLECTION, search_top_k=1)
+    results = search.search_laws("سؤال", None, client, settings, top_k=2)
+    assert [result["chunk_id"] for result in results] == ["near", "far"]
 
 
 # An empty question is rejected before anything else.

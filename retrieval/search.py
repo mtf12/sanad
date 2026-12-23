@@ -18,10 +18,11 @@ def check_question(question: str) -> None:
 
 
 # Find the chunks closest in meaning to the question.
-def search_laws(question: str, model, client, settings: Settings) -> list[dict]:
+def search_laws(question: str, model, client, settings: Settings, top_k: int | None = None) -> list[dict]:
     check_question(question)
     query_vector = embed_texts(model, [question], settings.embedding_batch_size)[0]
-    chunks = find_nearest_chunks(client, settings.collection_name, query_vector, settings.search_top_k)
+    result_count = settings.search_top_k if top_k is None else top_k
+    chunks = find_nearest_chunks(client, settings.collection_name, query_vector, result_count)
     return [{field: chunk[field] for field in RESULT_FIELDS} for chunk in chunks]
 
 
