@@ -35,6 +35,11 @@ LEGISLATION_TYPE_SLUGS = {
     "قانون اتحادي": "federal-law",
     "مرسوم بقانون اتحادي": "federal-decree-law",
     "قرار مجلس الوزراء": "cabinet-decision",
+    "مرسوم اتحادي": "federal-decree",
+    "قرار وزاري": "ministerial-resolution",
+    "قرار وزير الصحة": "health-minister-resolution",
+    "قرار رئيس الدولة": "presidential-decision",
+    "قرار المجلس الأعلى للاتحاد": "supreme-council-decision",
 }
 GREGORIAN_MONTHS = {
     "يناير": 1, "فبراير": 2, "مارس": 3, "أبريل": 4, "مايو": 5, "يونيو": 6,

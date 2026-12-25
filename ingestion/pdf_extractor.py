@@ -40,7 +40,7 @@ TABLE_BORDER_THICKNESS = 3
 TABLE_BORDER_TOLERANCE = 1
 
 # حدّين للخانات أقرب من المسافة دي (بالـ points) بنعتبرهم نفس الحد (نفس العمود أو نفس الصف).
-TABLE_EDGE_MERGE_DISTANCE = 2
+TABLE_EDGE_MERGE_DISTANCE = 4
 
 # قفزة لفوق أكبر من كده (كنسبة من حجم الخط) بين سطرين ورا بعض في الكتابة معناها بداية بلوك جديد.
 FAR_JUMP_RATIO = 10
@@ -102,6 +102,8 @@ SAKKAL_MAJALLA_GLYPHS = {
 
 # أرقام (glyphs) الأقواس في خطوط (TrueType) - متخزنة بالعكس لنفس سبب جدول (Sakkal Majalla).
 BRACKET_GLYPHS = {11: ")", 12: "("}
+# A row number: digits with an optional «/letter» and an optional closing mark.
+ROW_NUMBER_PATTERN = re.compile(r"\d+(?:\s*/\s*[أ-يA-Za-z])?\s*[-.)]?")
 
 # الحروف المسموح بيها في النص النهائي. أي حرف بره القائمة دي بيتسجل كتحذير علشان نراجعه.
 ALLOWED_CHARACTERS_PATTERN = re.compile(
@@ -448,11 +450,25 @@ def cells_touch(first: tuple, second: tuple) -> bool:
     )
 
 
+# بيرجع (True) لو الخانتين في نفس الصف وخط الصف مرسوم من واحدة للتانية (اللي بينهم خانات فاضية).
+def cells_share_row_line(first: tuple, second: tuple, horizontal_lines: list[tuple]) -> bool:
+    tolerance = TABLE_EDGE_MERGE_DISTANCE
+    if abs(first[1] - second[1]) > tolerance or abs(first[3] - second[3]) > tolerance:
+        return False
+    left, right = sorted([first, second])
+    drawn_until = left[2]
+    for x0, x1, y in sorted(horizontal_lines):
+        if abs(y - first[1]) <= tolerance and x0 <= drawn_until + tolerance:
+            drawn_until = max(drawn_until, x1)
+    return drawn_until >= right[0] - tolerance
+
+
 # بيجمّع الخانات اللي لازقة في بعض في جداول منفصلة، علشان جدولين في نفس الصفحة ما يتدمجوش.
-def group_cells_into_tables(cells: list[tuple]) -> list[list[tuple]]:
+def group_cells_into_tables(cells: list[tuple], horizontal_lines: list[tuple] = ()) -> list[list[tuple]]:
     tables = []
     for cell in cells:
-        touching_tables = [table for table in tables if any(cells_touch(cell, other) for other in table)]
+        touching_tables = [table for table in tables if any(
+            cells_touch(cell, other) or cells_share_row_line(cell, other, horizontal_lines) for other in table)]
         merged_table = [cell]
         for table in touching_tables:
             merged_table += table
@@ -476,7 +492,7 @@ def split_glyphs_by_table(glyphs: list[dict], page: pymupdf.Page) -> tuple[list[
         outside_glyphs += cells.pop(cell)
 
     tables = []
-    for table_cells in group_cells_into_tables(list(cells)):
+    for table_cells in group_cells_into_tables(list(cells), horizontal_lines):
         # خانة لوحدها مش جدول (زي مربع حوالين فقرة)، فنعاملها كنص عادي.
         if len(table_cells) < 2:
             outside_glyphs += cells[table_cells[0]]
@@ -504,6 +520,23 @@ def find_covered_slots(start: float, end: float, edges: list[float]) -> list[int
     ]
 
 
+# بيرجع (True) لو نص الجدول عربي، يعني أول عمود فيه على اليمين وترتيب الأعمدة لازم يتقلب.
+def is_right_to_left(grid: list[list[str]]) -> bool:
+    all_text = "".join(text for row in grid for text in row)
+    arabic_count = sum(1 for character in all_text if "؀" <= character <= "ۿ")
+    latin_count = sum(1 for character in all_text if character.isascii() and character.isalpha())
+    return arabic_count >= latin_count
+
+
+# بيرجع نص نص كل عمود على الصفحة (مكانه الأفقي) بنفس ترتيب الأعمدة اللي فيها كلام في الشبكة.
+def find_column_positions(table: dict, grid: list[list[str]]) -> list[float]:
+    column_edges = merge_close_values([cell[0] for cell in table] + [cell[2] for cell in table])
+    positions = [round((left + right) / 2, 1) for left, right in zip(column_edges, column_edges[1:])]
+    if is_right_to_left(grid):
+        positions = positions[::-1]
+    return [position for column, position in enumerate(positions) if any(row[column] for row in grid)]
+
+
 # بيبني الجدول كشبكة (صفوف × أعمدة). الخانة المدمجة نصها بيتكرر في كل عمود وصف بتغطيه،
 # علشان كل قيمة تفضل مربوطة بعنوان عمودها (مثلاً الغرامة تحت "للمرة الثانية").
 def build_table_grid(table: dict) -> list[list[str]]:
@@ -519,11 +552,7 @@ def build_table_grid(table: dict) -> list[list[str]]:
             for column in find_covered_slots(left, right, column_edges):
                 grid[row][column] = cell_text
 
-    # الجدول العربي أول عمود فيه على اليمين، فبنقلب ترتيب الأعمدة.
-    all_text = "".join(text for row in grid for text in row)
-    arabic_count = sum(1 for character in all_text if "؀" <= character <= "ۿ")
-    latin_count = sum(1 for character in all_text if character.isascii() and character.isalpha())
-    if arabic_count >= latin_count:
+    if is_right_to_left(grid):
         grid = [row[::-1] for row in grid]
 
     # بنشيل الصفوف الفاضية بالكامل (جاية من خطوط زيادة في الرسم).
@@ -551,7 +580,7 @@ def format_markdown_row(row: list[str]) -> str:
 
 # بيرجع (True) لو النص رقم بس (زي رقم الصف "12" أو "12.").
 def is_row_number(text: str) -> bool:
-    return text.strip().rstrip(".").isdigit()
+    return ROW_NUMBER_PATTERN.fullmatch(text.strip()) is not None
 
 
 # بيرجع (True) لو أول صف في الجدول عناوين أعمدة.
@@ -595,8 +624,10 @@ def build_table_blocks(tables: list[dict]) -> list[dict]:
     blocks = []
     for table in tables:
         first_glyph = min((glyph for cell_glyphs in table.values() for glyph in cell_glyphs), key=lambda glyph: glyph["order"])
-        text = format_table_as_markdown(build_table_grid(table))
-        blocks.append({"order": first_glyph["order"], "text": text, "baseline": first_glyph["baseline"], "size": first_glyph["size"]})
+        grid = build_table_grid(table)
+        blocks.append({"order": first_glyph["order"], "text": format_table_as_markdown(grid), "grid": remove_empty_columns(grid),
+                       "positions": find_column_positions(table, grid),
+                       "baseline": first_glyph["baseline"], "size": first_glyph["size"]})
     return blocks
 
 
@@ -622,15 +653,19 @@ def move_late_blocks_up(blocks: list[dict], footer_top: float) -> list[dict]:
     return placed_blocks
 
 
-# بيستخرج نص صفحة واحدة: سطور عادية وجداول، بترتيب كتابتها في الملف ما عدا البلوك المتأخر.
-def extract_page_text(page: pymupdf.Page) -> str:
+# بيرجع سطور وجداول صفحة واحدة، بترتيب كتابتها في الملف ما عدا البلوك المتأخر.
+def extract_page_blocks(page: pymupdf.Page) -> list[dict]:
     glyphs = remove_duplicate_glyphs(read_page_glyphs(page))
     tables, outside_glyphs = split_glyphs_by_table(glyphs, page)
 
     blocks = build_text_lines(outside_glyphs) + build_table_blocks(tables)
     blocks.sort(key=lambda block: block["order"])
-    blocks = move_late_blocks_up(blocks, page.rect.height * FOOTER_ZONE_RATIO)
-    return "\n".join(block["text"] for block in blocks)
+    return move_late_blocks_up(blocks, page.rect.height * FOOTER_ZONE_RATIO)
+
+
+# بيستخرج نص صفحة واحدة.
+def extract_page_text(page: pymupdf.Page) -> str:
+    return "\n".join(block["text"] for block in extract_page_blocks(page))
 
 
 # بيرجع الحروف الغريبة اللي ظهرت في النص (المفروض تكون فاضية لو الاستخراج سليم).

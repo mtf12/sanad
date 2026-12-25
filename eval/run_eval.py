@@ -174,7 +174,7 @@ def run_evaluation(name: str, settings: Settings) -> None:
         raise RuntimeError("No index found. Run first: python -m scripts.build_index")
     article_ids, chunk_ids = load_index_ids(client, settings.collection_name)
     questions = load_questions(QUESTIONS_PATH, article_ids, chunk_ids)
-    model = load_embedding_model(settings.embedding_model_path)
+    model = load_embedding_model(settings.embedding_model_path, settings.embedding_half_precision)
     records = run_questions(questions, model, client, settings)
     client.close()
     report = {"name": name, "date": date.today().isoformat(), "commit": read_commit(),

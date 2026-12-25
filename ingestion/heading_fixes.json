@@ -1,0 +1,67 @@
+[
+ {
+  "site_id": "1609",
+  "heading": "الماد (73) تفتيش المراسلات ووسائل التقنية وتسجيل المحادثات",
+  "corrected_heading": "المادة (73) تفتيش المراسلات ووسائل التقنية وتسجيل المحادثات",
+  "evidence": "data/site_laws/justice_judiciary/1609.pdf page 17: prints «المادة (73)» with the title «تفتيش المراسلات ووسائل التقنية وتسجيل المحادثات»."
+ },
+ {
+  "site_id": "1609",
+  "heading": "الماد (149) اختصاص المحكمة الجزائية",
+  "corrected_heading": "المادة (149) اختصاص المحكمة الجزائية",
+  "evidence": "data/site_laws/justice_judiciary/1609.pdf page 31: prints «المادة (149)» with the title «اختصاص المحكمة الجزائية»."
+ },
+ {
+  "site_id": "1609",
+  "heading": "الماد (153) الإثبات في المسائل غير الجزائية",
+  "corrected_heading": "المادة (153) الإثبات في المسائل غير الجزائية",
+  "evidence": "data/site_laws/justice_judiciary/1609.pdf page 32: prints «المادة (153)» with the title «الإثبات في المسائل غير الجزائية»."
+ },
+ {
+  "site_id": "1609",
+  "heading": "المحاكم (172) محضر المحاكمة",
+  "corrected_heading": "المادة (172) محضر المحاكمة",
+  "evidence": "data/site_laws/justice_judiciary/1609.pdf page 36: prints «المادة (172)» with the title «محضر المحاكمة»."
+ },
+ {
+  "site_id": "2363",
+  "heading": "المادة (21) توفيق الأوضاع",
+  "corrected_heading": "المادة (12) توفيق الأوضاع",
+  "evidence": "data/site_laws/industry_technical_standards/2363.pdf page 9: prints «المادة (12) توفيق الأوضاع» between articles 11 and 13."
+ },
+ {
+  "site_id": "1132",
+  "heading": "المادة (46)",
+  "text_starts_with": "تشكل بقرار صادر عن اللجنة العليا",
+  "drop": true,
+  "evidence": "data/site_laws/telecom_and_space/1132.pdf page 14: article 46 is printed once, with the other text (committee formed by a Cabinet decision). This block is the old text."
+ },
+ {
+  "site_id": "1085",
+  "heading": "المادة (2)",
+  "text_starts_with": "يحدد سعر الضريبة بنسبة 50 %",
+  "drop": true,
+  "evidence": "data/site_laws/tax/1085.pdf page 1: article 2 is printed once, with the rate 70 %. This block (50 %) is the old text."
+ },
+ {
+  "site_id": "1226",
+  "heading": "المادة (31) تطبيق نسبة الصفر تصدير الخدمات",
+  "drop": true,
+  "evidence": "data/site_laws/tax/1226.pdf page 26: article 31 is printed once, titled «تطبيق نسبة الصفر على تصدير الخدمات» with «الشروط الآتية», as in the other block. This block is the old text."
+ },
+ {
+  "site_id": "1132",
+  "missing_on_page": "71",
+  "evidence": "data/site_laws/telecom_and_space/1132.pdf page 20: prints «المادة (71)» (imprisonment up to two years and a fine of 50,000 to 1,000,000). The site page goes from 70 to 72."
+ },
+ {
+  "site_id": "3844",
+  "missing_on_page": "10",
+  "evidence": "data/site_laws/health/3844.pdf page 4: prints «مادة (10)» (end of service gratuity of the doctor). The site page goes from 9 to 11."
+ },
+ {
+  "site_id": "3604",
+  "missing_on_page": "12",
+  "evidence": "data/site_laws/industry_technical_standards/3604.pdf page 7: prints «المادة (12) الصيانة الدورية». The site page goes from 11 to 13."
+ }
+]

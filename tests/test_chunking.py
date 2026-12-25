@@ -1,8 +1,9 @@
-# Test Phase B: table sentences, units, grouping, chunk fields, pipeline checks and the real data numbers.
+# Test chunking: table sentences, units, grouping, chunk fields, pipeline checks and the real data numbers.
 
 import hashlib
 import json
 from collections import Counter
+from pathlib import Path
 
 import pytest
 from tokenizers import Tokenizer, models, pre_tokenizers
@@ -11,8 +12,8 @@ from config.settings import Settings, get_settings
 from ingestion import pipeline
 from ingestion.chunker import (
     build_article_ids,
+    build_item_units,
     build_search_text,
-    build_sections,
     build_table_units,
     build_units,
     chunk_document,
@@ -26,6 +27,7 @@ from ingestion.chunker import (
     split_into_clauses,
     split_into_sentences,
 )
+from ingestion.cleaner_chunker import clean_document, load_extracted_document, parse_document_structure
 
 TABLE_HEADER = ["| م | المخالفة | الغرامة |", "| --- | --- | --- |"]
 
@@ -50,12 +52,32 @@ def make_clause(text: str) -> dict:
     return make_unit("clause", make_lines([text]))
 
 
-# Make a parsed law with one preamble, one article and one annex.
-def make_parsed(article_texts: list[str]) -> dict:
-    article = {"number": 2, "suffix": "", "title": "عنوان", "part": None, "chapter": None, "lines": make_lines(article_texts)}
+# Make one article of a clean law file.
+def make_article(lines: list, number: int = 2, section_id: str = "art") -> dict:
+    return {"number": number, "suffix": "", "title": "عنوان", "part": None, "chapter": None, "modified": False,
+            "lines": lines, "article_id": f"federal-law-1-2018-{section_id}-{number}", "has_image_annex": False,
+            "annex_url": None}
+
+
+# Make one annex of a clean law file.
+def make_annex(lines: list, title: str | None = "جدول الرسوم", is_image: bool = False, url: str | None = None) -> dict:
+    return {"title": title, "lines": lines, "is_image": is_image, "annex_url": url}
+
+
+# Make a table item of a clean law file.
+def make_table(rows: list[list[str]], columns: list[str] | None = None, caption: str | None = None) -> dict:
+    columns = ["م", "المخالفة", "الغرامة"] if columns is None else columns
+    return {"table": {"caption": caption, "columns": columns, "rows": rows}}
+
+
+# Make a clean law with one article and one annex.
+def make_law(article_lines: list) -> dict:
     return {
-        "doc_id": "federal-law-1-2018", "law_name": "اسم القانون", "category": "test", "issue_date": None, "file_name": "f.pdf",
-        "preamble": make_lines(["ديباجة."]), "articles": [article], "annexes": [{"lines": make_lines(["جدول الرسوم"])}],
+        "doc_id": "federal-law-1-2018", "law_name": "اسم القانون", "short_name": "الاسم", "type": "قانون اتحادي",
+        "number": "1", "year": "2018", "category": "قسم", "category_slug": "test", "status": "ساري",
+        "issue_date": None, "effective_date": None, "last_update": None, "amendments_count": 0, "modified": False,
+        "official_link": "https://example.test/1", "repealed_by": None,
+        "issuing_articles": [], "articles": [make_article(article_lines)], "annexes": [make_annex(["جدول الرسوم"])],
     }
 
 
@@ -205,18 +227,21 @@ def test_overlap_limit_and_empty_list():
 
 # Every chunk has all the fields, the header, the diacritics and empty values as None.
 def test_chunk_fields_and_ids():
-    chunks, _ = chunk_document(make_parsed(["يُنشر هذا القانون."]), TOKENIZER, 50, 5)
+    law = make_law(["يُنشر هذا القانون."])
+    law["issuing_articles"] = [make_article(["يعمل به."], 1, "issue-art")]
+    chunks, _ = chunk_document(law, TOKENIZER, 50, 5)
     assert [chunk["chunk_id"] for chunk in chunks] == [
-        "federal-law-1-2018-preamble-p01", "federal-law-1-2018-art-2-p01", "federal-law-1-2018-annex-1-p01"]
+        "federal-law-1-2018-issue-art-1-p01", "federal-law-1-2018-art-2-p01", "federal-law-1-2018-annex-1-p01"]
     article = chunks[1]
     assert list(article) == [
-        "chunk_id", "article_id", "doc_id", "law_name", "category", "section_type", "part", "chapter", "article_number",
-        "article_title", "page_start", "page_end", "language", "version_date", "legal_status", "display_text",
-        "search_text", "token_count", "text_hash"]
+        "chunk_id", "article_id", "doc_id", "law_name", "short_name", "type", "number", "year", "category", "status",
+        "issue_date", "effective_date", "last_update", "amendments_count", "official_link", "missing_articles",
+        "repealed_by", "repealed_date", "section_type", "part", "chapter", "article_number", "article_title", "modified",
+        "has_image_annex", "annex_url", "legal_status", "display_text", "search_text", "token_count", "text_hash"]
     assert article["search_text"] == "اسم القانون | المادة (2): عنوان\nيُنشر هذا القانون."
     assert article["display_text"] == "يُنشر هذا القانون."
-    assert article["version_date"] is None and article["part"] is None and article["chapter"] is None
-    assert chunks[0]["search_text"].startswith("اسم القانون | الديباجة\n")
+    assert article["issue_date"] is None and article["part"] is None and article["repealed_by"] is None
+    assert chunks[0]["search_text"].startswith("اسم القانون | مادة الإصدار (1): عنوان\n")
     assert chunks[2]["search_text"].startswith("اسم القانون | ملحق 1: جدول الرسوم\n")
 
 
@@ -238,20 +263,25 @@ def test_legal_status(text, status):
     assert find_legal_status({"section_type": "article", "lines": make_lines([text])}) == status
 
 
-# Write one extraction file of a small law.
-def write_extracted_law(extracted_dir) -> None:
-    text = "\n".join(["قانون اتحادي رقم (1) لسنة 2018", "نحن رئيس الدولة.", "المادة (1)", "نص المادة."] + ["جدول الرسوم"]
-                     + TABLE_HEADER + ["| 1 | تأخير | 100 |"])
-    document = {"file_name": "law.pdf", "category": "test", "page_count": 1, "pages": [{"page_number": 1, "text": text}]}
-    extracted_dir.mkdir()
-    (extracted_dir / "law.json").write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+# Write one clean law file.
+def write_law(laws_dir: Path, law: dict) -> None:
+    laws_dir.mkdir(exist_ok=True)
+    (laws_dir / f"{law['doc_id']}.json").write_text(json.dumps(law, ensure_ascii=False), encoding="utf-8")
 
 
-# Running twice writes one identical file per law.
-def test_pipeline_saves_the_same_file_twice(tmp_path, monkeypatch):
+# Make the settings of a pipeline run in a temporary folder.
+def make_pipeline_settings(tmp_path: Path, monkeypatch, **values) -> Settings:
     monkeypatch.setattr(pipeline, "load_tokenizer", lambda name: TOKENIZER)
-    write_extracted_law(tmp_path / "extracted")
-    settings = Settings(extracted_data_dir=tmp_path / "extracted", chunks_data_dir=tmp_path / "chunks")
+    return Settings(laws_data_dir=tmp_path / "laws", chunks_data_dir=tmp_path / "chunks", **values)
+
+
+# Running twice writes one identical file per law and removes the files of older runs.
+def test_pipeline_saves_the_same_file_twice(tmp_path, monkeypatch):
+    settings = make_pipeline_settings(tmp_path, monkeypatch)
+    write_law(tmp_path / "laws", make_law([make_table([["1", "تأخير", "100"]])]))
+    old_path = tmp_path / "chunks" / "old" / "old-law.jsonl"
+    old_path.parent.mkdir(parents=True)
+    old_path.write_text("{}", encoding="utf-8")
     assert pipeline.run_pipeline(settings)
     output_path = tmp_path / "chunks" / "test" / "federal-law-1-2018.jsonl"
     first_run = output_path.read_bytes()
@@ -260,37 +290,20 @@ def test_pipeline_saves_the_same_file_twice(tmp_path, monkeypatch):
     assert list((tmp_path / "chunks").rglob("*.jsonl")) == [output_path]
 
 
-# Nothing is saved when a check fails.
-def test_pipeline_does_not_save_when_there_are_problems(tmp_path, monkeypatch):
-    monkeypatch.setattr(pipeline, "load_tokenizer", lambda name: TOKENIZER)
-    write_extracted_law(tmp_path / "extracted")
-    settings = Settings(extracted_data_dir=tmp_path / "extracted", chunks_data_dir=tmp_path / "chunks", max_chunk_tokens=1)
+# A bad law is reported and not saved, and the other laws are still saved.
+def test_bad_law_does_not_stop_the_others(tmp_path, monkeypatch, capsys):
+    settings = make_pipeline_settings(tmp_path, monkeypatch)
+    write_law(tmp_path / "laws", make_law(["نص."]))
+    (tmp_path / "laws" / "broken-law.json").write_text("{", encoding="utf-8")
     assert not pipeline.run_pipeline(settings)
-    assert not (tmp_path / "chunks").exists()
+    assert [path.name for path in (tmp_path / "chunks").rglob("*.jsonl")] == ["federal-law-1-2018.jsonl"]
+    assert "broken-law: cannot be chunked" in capsys.readouterr().out
 
 
-# An empty extraction folder stops with a clear error.
-def test_empty_extraction_folder_raises_an_error(tmp_path):
+# An empty laws folder stops with a clear error.
+def test_empty_laws_folder_raises_an_error(tmp_path, monkeypatch):
     with pytest.raises(FileNotFoundError):
-        pipeline.load_parsed_documents(tmp_path)
-
-
-# The full pipeline report prints each correction with its count.
-def test_pipeline_report_prints_spacing_corrections(capsys):
-    parsed = {**make_parsed(["نص."]), "moved_titles": []}
-    documents = [{**parsed, "spacing_fixes": Counter({"قرارمجلس": count})} for count in (2, 1)]
-    chunks, _ = chunk_document(parsed, TOKENIZER, 50, 5)
-    pipeline.print_chunk_report(documents, chunks, [], 0)
-    assert "قرارمجلس -> قرار مجلس: 3" in capsys.readouterr().out
-
-
-# The full pipeline report prints the reading warnings.
-def test_pipeline_report_prints_reading_warnings(capsys):
-    parsed = {**make_parsed(["1. نص.", "3. نص."]), "moved_titles": [], "spacing_fixes": Counter()}
-    chunks, _ = chunk_document(parsed, TOKENIZER, 50, 5)
-    pipeline.print_chunk_report([parsed], chunks, [], 0)
-    output = capsys.readouterr().out
-    assert "reading warnings (1)" in output and "clause numbers [1, 3]" in output
+        pipeline.run_pipeline(make_pipeline_settings(tmp_path, monkeypatch))
 
 
 # The caption of a row is written after the header and before the row.
@@ -299,51 +312,88 @@ def test_table_caption_is_in_the_search_text():
     assert build_search_text("عنوان", "", [row]) == "عنوان\nكرة السلة:\nم: 1."
 
 
-# A chunk takes its first and last pages from its lines, the issue date and the hash of its search text.
-def test_chunk_pages_version_date_and_hash():
-    parsed = {**make_parsed(["نص", "يكمل."]), "issue_date": "2023-05-24"}
-    parsed["articles"][0]["lines"] = [{"page_number": 2, "text": "نص"}, {"page_number": 3, "text": "يكمل."}]
-    chunks, _ = chunk_document(parsed, TOKENIZER, 50, 5)
-    article = chunks[1]
-    assert (article["page_start"], article["page_end"]) == (2, 3)
-    assert article["version_date"] == "2023-05-24"
+# Rows of two tables in one chunk keep their own captions.
+def test_each_table_caption_is_written_before_its_rows():
+    rows = [{"kind": "row", "text": text, "caption": caption} for text, caption in [("م: 1.", "أ:"), ("م: 2.", "أ:"), ("م: 3.", "ب:")]]
+    assert build_search_text("عنوان", "", rows) == "عنوان\nأ:\nم: 1.\nم: 2.\nب:\nم: 3."
+
+
+# A table of a law file gives one sentence per row, and two rows with the same number are never joined.
+def test_table_item_rows():
+    table = make_table([["1", "تأخير", "100"], ["", "غياب", "200"]], caption="الغرامات:")["table"]
+    units = build_item_units(table)
+    assert [unit["text"] for unit in units] == ["م: 1؛ المخالفة: تأخير؛ الغرامة: 100.", "المخالفة: غياب؛ الغرامة: 200."]
+    assert [unit["caption"] for unit in units] == ["الغرامات:"] * 2
+    assert [line["text"] for line in units[0]["lines"]] == [
+        "الغرامات:", "| م | المخالفة | الغرامة |", "| --- | --- | --- |", "| 1 | تأخير | 100 |"]
+
+
+# A table without column names keeps its values, and empty columns keep their names.
+def test_table_item_without_names_or_values():
+    assert [unit["text"] for unit in build_item_units(make_table([["1", "أ"]], columns=[])["table"])] == ["1؛ أ."]
+    units = build_item_units(make_table([["1", ""]], columns=["م", "التوقيع"])["table"])
+    assert [unit["text"] for unit in units] == ["أعمدة الجدول: التوقيع.", "م: 1."]
+
+
+# A very long caption is running text written once, not repeated with every row.
+def test_long_caption_is_text():
+    units = build_item_units(make_table([["1", "أ", "5"]], caption="ك " * 200)["table"])
+    assert [unit["kind"] for unit in units] == ["clause", "row"]
+    assert "caption" not in units[1]
+
+
+# An image annex gets one chunk that says where its details are.
+def test_image_annex_is_one_chunk():
+    law = make_law(["نص."])
+    law["annexes"] = [make_annex([], title=None, is_image=True, url="https://example.test/1")]
+    chunks, _ = chunk_document(law, TOKENIZER, 50, 5)
+    annex = chunks[1:]
+    assert len(annex) == 1 and annex[0]["has_image_annex"]
+    assert "ملحق مصور، ورابطه: https://example.test/1" in annex[0]["search_text"]
+
+
+# An annex with more than 15,000 rows gets one chunk with its title, columns and link.
+def test_large_annex_is_one_chunk():
+    law = make_law(["نص."])
+    law["annexes"] = [make_annex([make_table([["1", "أ", "5"]] * 15_001)], title="جدول التعرفة")]
+    chunks, _ = chunk_document(law, TOKENIZER, 100, 5)
+    text = chunks[1]["search_text"]
+    assert len(chunks) == 2
+    assert "جدول التعرفة" in text and "م، المخالفة، الغرامة" in text and law["official_link"] in text
+
+
+# The chunk keeps the dates, the repeal of its law and the hash of its search text.
+def test_chunk_dates_repeal_and_hash():
+    law = {**make_law(["نص."]), "issue_date": "2023-05-24", "repealed_by": {"doc_id": "new-law", "date": "2025-01-01"}}
+    article = chunk_document(law, TOKENIZER, 50, 5)[0][0]
+    assert (article["issue_date"], article["repealed_by"], article["repealed_date"]) == ("2023-05-24", "new-law", "2025-01-01")
     assert article["text_hash"] == hashlib.sha256(article["search_text"].encode("utf-8")).hexdigest()
 
 
 # The part and the chapter are saved in the fields and written in the header.
 def test_part_and_chapter_in_fields_and_header():
-    parsed = make_parsed(["نص."])
-    parsed["articles"][0].update(part="الباب الأول", chapter="الفصل الثاني")
-    article = chunk_document(parsed, TOKENIZER, 50, 5)[0][1]
+    law = make_law(["نص."])
+    law["articles"][0].update(part="الباب الأول", chapter="الفصل الثاني")
+    article = chunk_document(law, TOKENIZER, 50, 5)[0][0]
     assert (article["part"], article["chapter"]) == ("الباب الأول", "الفصل الثاني")
     assert article["search_text"].startswith("اسم القانون | الباب الأول | الفصل الثاني | المادة (2): عنوان\n")
 
 
-# Saving removes the jsonl files left from an older run.
-def test_saving_deletes_old_jsonl_files(tmp_path):
-    old_path = tmp_path / "test" / "old-law.jsonl"
-    old_path.parent.mkdir()
-    old_path.write_text("{}", encoding="utf-8")
-    pipeline.save_chunks([[{"category": "test", "doc_id": "new-law"}]], tmp_path)
-    assert [path.name for path in tmp_path.rglob("*.jsonl")] == ["new-law.jsonl"]
-
-
-# Each of the three checks stops the save on its own.
+# Each of the three checks stops the save of a law on its own.
 @pytest.mark.parametrize("check_name", ["find_limit_and_id_problems", "find_coverage_problems", "find_table_row_problems"])
 def test_each_check_alone_stops_the_save(tmp_path, monkeypatch, check_name):
-    monkeypatch.setattr(pipeline, "load_tokenizer", lambda name: TOKENIZER)
+    settings = make_pipeline_settings(tmp_path, monkeypatch)
     monkeypatch.setattr(pipeline, check_name, lambda *arguments: ["مشكلة"])
-    write_extracted_law(tmp_path / "extracted")
-    settings = Settings(extracted_data_dir=tmp_path / "extracted", chunks_data_dir=tmp_path / "chunks")
+    write_law(tmp_path / "laws", make_law(["نص."]))
     assert not pipeline.run_pipeline(settings)
-    assert not (tmp_path / "chunks").exists()
+    assert not list((tmp_path / "chunks").rglob("*.jsonl"))
 
 
 # A table row found more times than it exists is a problem.
 def test_duplicated_table_row_is_detected():
-    parsed = make_parsed(TABLE_HEADER + ["| 1 | تأخير | 100 |"])
-    chunks, _ = chunk_document(parsed, TOKENIZER, 100, 5)
-    assert "found 2 times instead of 1" in pipeline.find_table_row_problems(parsed, chunks + chunks)[0]
+    law = make_law([make_table([["1", "تأخير", "100"]])])
+    chunks, _ = chunk_document(law, TOKENIZER, 100, 5)
+    assert "found 2 times instead of 1" in pipeline.find_table_row_problems(law, chunks + chunks)[0]
 
 
 # A sentence that has to be cut by size is counted.
@@ -374,28 +424,54 @@ def test_only_an_article_can_be_repealed(section_type):
 
 # Every check catches a mistake that was made on purpose.
 def test_checks_catch_mistakes():
-    parsed = make_parsed(["نص المادة."] + TABLE_HEADER + ["| 1 | تأخير | 100 |"])
-    chunks, _ = chunk_document(parsed, TOKENIZER, 100, 5)
-    assert pipeline.find_coverage_problems(parsed, chunks) == []
-    assert pipeline.find_table_row_problems(parsed, chunks) == []
+    law = make_law(["نص المادة.", make_table([["1", "تأخير", "100"]])])
+    chunks, _ = chunk_document(law, TOKENIZER, 100, 5)
+    assert pipeline.find_coverage_problems(law, chunks) == []
+    assert pipeline.find_table_row_problems(law, chunks) == []
     assert pipeline.find_limit_and_id_problems(chunks, 100) == []
     assert "over the limit" in pipeline.find_limit_and_id_problems(chunks, 1)[0]
     assert "repeated chunk_id" in pipeline.find_limit_and_id_problems(chunks + chunks[:1], 100)[0]
-    assert "missing section" in pipeline.find_coverage_problems(parsed, chunks[1:])[0]
+    assert "missing section" in pipeline.find_coverage_problems(law, chunks[1:])[0]
     cut_display = [{**chunk, "display_text": chunk["display_text"][:-3]} for chunk in chunks]
-    assert "lost or reordered" in pipeline.find_coverage_problems(parsed, cut_display)[0]
+    assert "lost or reordered" in pipeline.find_coverage_problems(law, cut_display)[0]
     empty_search = [{**chunk, "search_text": ""} for chunk in chunks]
-    assert "missing from search_text" in pipeline.find_coverage_problems(parsed, empty_search)[0]
-    assert "found 0 times" in pipeline.find_table_row_problems(parsed, empty_search)[0]
+    assert "missing from search_text" in pipeline.find_coverage_problems(law, empty_search)[0]
+    assert "found 0 times" in pipeline.find_table_row_problems(law, empty_search)[0]
+    law["articles"].append(law["articles"][0])
+    assert "repeated article_id" in pipeline.find_coverage_problems(law, chunks)[0]
+
+
+# A row cut by size keeps all its words and passes the checks.
+def test_cut_table_row_passes_the_checks():
+    law = make_law([make_table([["1", "ك " * 30, "100"]])])
+    chunks, size_split_count = chunk_document(law, TOKENIZER, 20, 5)
+    assert size_split_count == 1
+    assert pipeline.find_coverage_problems(law, chunks) == []
+    assert pipeline.find_table_row_problems(law, chunks) == []
 
 
 JSON_PATHS = sorted(get_settings().extracted_data_dir.rglob("*.json"))
 needs_real_data = pytest.mark.skipif(not JSON_PATHS, reason="Extracted data is not available")
 
 
-# Parse all the real laws.
+# Parse all the real laws from the extracted PDF text.
 def parse_real_documents() -> list[dict]:
-    return pipeline.load_parsed_documents(get_settings().extracted_data_dir)
+    documents = [load_extracted_document(path) for path in JSON_PATHS]
+    return [parse_document_structure(document, clean_document(document)[0]) for document in documents]
+
+
+# List the articles and annexes of one parsed law with their ids.
+def list_parsed_sections(parsed: dict) -> list[tuple[str, str, list[dict]]]:
+    articles = zip(build_article_ids(parsed["doc_id"], parsed["articles"]), parsed["articles"])
+    sections = [(article_id, "article", article["lines"]) for article_id, article in articles]
+    return sections + [(f"{parsed['doc_id']}-annex-{number}", "annex", annex["lines"])
+                       for number, annex in enumerate(parsed["annexes"], start=1)]
+
+
+# List the row sentences of one parsed law.
+def list_parsed_rows(parsed: dict) -> list[str]:
+    return [unit["text"] for _, _, lines in list_parsed_sections(parsed)
+            for unit in build_units(lines, parsed["file_name"]) if unit["kind"] == "row"]
 
 
 # The real data gives the known counts of articles, annexes, preambles, ids and law names.
@@ -405,14 +481,16 @@ def test_real_data_counts():
     assert sum(len(parsed["articles"]) for parsed in documents) == 793
     assert sum(len(parsed["annexes"]) for parsed in documents) == 6
     assert sum(bool(parsed["preamble"]) for parsed in documents) == 37
-    assert len({section["article_id"] for parsed in documents for section in build_sections(parsed)}) == 836
+    preambles = {f"{parsed['doc_id']}-preamble" for parsed in documents if parsed["preamble"]}
+    article_ids = {article_id for parsed in documents for article_id, _, _ in list_parsed_sections(parsed)}
+    assert len(preambles | article_ids) == 836
     assert all(parsed["law_name"] for parsed in documents)
 
 
 # The real tables give 118 rows in six files, and row 3 of the fines table has both amounts.
 @needs_real_data
 def test_real_table_rows():
-    rows = {parsed["doc_id"]: [sentence for _, sentence in pipeline.list_row_sentences(parsed)] for parsed in parse_real_documents()}
+    rows = {parsed["doc_id"]: list_parsed_rows(parsed) for parsed in parse_real_documents()}
     assert {doc_id: len(sentences) for doc_id, sentences in rows.items() if sentences} == {
         "cabinet-decision-172-2026": 24, "cabinet-decision-26-2023": 8, "cabinet-decision-32-2018": 48,
         "cabinet-decision-80-2024": 4, "cabinet-decision-27-2018": 25, "cabinet-decision-206-2025": 9}
@@ -424,26 +502,14 @@ def test_real_table_rows():
 @needs_real_data
 def test_real_repealed_titles_and_quoted_articles():
     documents = {parsed["doc_id"]: parsed for parsed in parse_real_documents()}
-    repealed = [section["article_id"] for parsed in documents.values() for section in build_sections(parsed)
-                if find_legal_status(section) == "repealed"]
+    repealed = [article_id for parsed in documents.values() for article_id, section_type, lines in list_parsed_sections(parsed)
+                if find_legal_status({"section_type": section_type, "lines": lines}) == "repealed"]
     assert Counter(repealed) == Counter(f"federal-decree-law-3-2003-art-{number}" for number in (2, 3, 4, 5, 11, 45))
     horses = {article["number"]: article for article in documents["federal-law-7-2015"]["articles"]}
     assert horses[10]["title"] == "العقوبات"
     assert all(line["text"] != "العقوبات" for line in horses[9]["lines"])
     telecom = next(article for article in documents["federal-decree-law-3-2003"]["articles"] if article["number"] == 80)
     assert "المادة (4)" in [line["text"] for line in telecom["lines"]]
-
-
-# Each reading order check catches a mistake written by hand and accepts the correct text.
-@pytest.mark.parametrize("check, right_lines, wrong_lines", [
-    (pipeline.find_clause_number_warnings, ["1. نص.", "2. نص.", "3. نص."], ["1. نص.", "3. نص."]),
-    (pipeline.find_clause_number_warnings, ["1. نص.", "2. نص."], ["1. نص.", "2. نص.", "2. نص."]),
-    (pipeline.find_stray_definition_warnings, ["نص المادة."], ["الوزير : وزير الداخلية."]),
-    (pipeline.find_spaced_digit_warnings, ["المادة (17)."], ["المادة ( 7 1 )."]),
-])
-def test_reading_checks_catch_mistakes(check, right_lines, wrong_lines):
-    assert check(make_parsed(right_lines)) == []
-    assert len(check(make_parsed(wrong_lines))) == 1
 
 
 # The misplaced blocks of the two real pages are back inside their own articles.

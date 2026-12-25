@@ -8,7 +8,8 @@ from retrieval.vector_store import find_nearest_chunks, open_vector_store
 
 # The chunk fields returned for every search result.
 RESULT_FIELDS = ["chunk_id", "article_id", "law_name", "category", "article_number", "article_title",
-                 "legal_status", "score", "display_text", "search_text"]
+                 "legal_status", "status", "repealed_by", "repealed_date", "official_link", "score", "display_text",
+                 "search_text"]
 
 
 # Reject a question that is empty or only spaces.
@@ -32,6 +33,7 @@ def print_results(results: list[dict]) -> None:
         repealed_mark = " [ملغية]" if result["legal_status"] == "repealed" else ""
         print(f"\n{rank}. score {result['score']:.4f} | {result['chunk_id']}{repealed_mark}")
         print(f"{result['law_name']} | المادة {result['article_number']} | {result['article_title'] or ''}")
+        print(result["official_link"])
         print(result["display_text"])
 
 
@@ -42,7 +44,7 @@ def run_search(question: str, settings: Settings) -> None:
     if not client.collection_exists(settings.collection_name):
         client.close()
         raise RuntimeError("No index found. Run first: python -m scripts.build_index")
-    model = load_embedding_model(settings.embedding_model_path)
+    model = load_embedding_model(settings.embedding_model_path, settings.embedding_half_precision)
     print_results(search_laws(question, model, client, settings))
     client.close()
 

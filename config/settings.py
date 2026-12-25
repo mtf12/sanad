@@ -25,13 +25,22 @@ class Settings(BaseSettings):  # يعرّف كلاس (Settings) وارثاً م�
     processed_data_dir: Path = BASE_DIR / "data" / "processed"  # يحدد مسار حفظ البيانات المعالجة والمقطعة
     extracted_data_dir: Path = BASE_DIR / "data" / "processed" / "extracted"  # يحدد مسار حفظ النصوص المستخرجة من ملفات (PDF)
 
-    embedding_model_path: Path = Path("/Users/mac/Documents/Projects/VS Code/uora-assistant/models/bge-m3")  # يحدد مسار فولدر موديل الـ (embedding) الموجود على الجهاز (قراءة بس)
+    embedding_model_path: Path = BASE_DIR.parent / "shared-models" / "bge-m3"  # يحدد مسار فولدر موديل الـ (embedding) المشترك جنب المشروع (قراءة بس)
+    site_laws_dir: Path = BASE_DIR / "data" / "site_laws"  # يحدد مسار صفحات القوانين المحفوظة من الموقع
+    laws_data_dir: Path = BASE_DIR / "data" / "processed" / "laws"  # يحدد مسار ملف نضيف لكل قانون
+    stopped_laws_path: Path = BASE_DIR / "data" / "processed" / "stopped_laws.json"  # يحدد مسار تقرير القوانين اللي وقفت
+    pdf_text_dir: Path = BASE_DIR / "data" / "processed" / "pdf_text"  # يحدد مسار حفظ نص ملفات (PDF) الموقع علشان ما تتقريش تاني
+    pdf_failures_path: Path = BASE_DIR / "data" / "processed" / "pdf_failures.json"  # يحدد مسار تقرير ملفات (PDF) اللي ما اتقرتش
+    annex_pages_dir: Path = BASE_DIR / "data" / "processed" / "annex_pages"  # يحدد مسار حفظ سطور وجداول ملفات الملاحق علشان ما تتقريش تاني
+    image_annexes_path: Path = BASE_DIR / "data" / "processed" / "image_annexes.json"  # يحدد مسار قايمة الملاحق الصور
+    annex_number_fixes_path: Path = BASE_DIR / "data" / "processed" / "annex_number_fixes.json"  # يحدد مسار قايمة الأرقام المقسومة اللي اتلزقت في الملاحق
     max_chunk_tokens: int = 512  # يحدد الحد الأقصى لحجم الـ (chunk) بالـ (tokens) (قرار محمد)
     max_overlap_tokens: int = 76  # يحدد الحد الأقصى للـ (overlap) بالـ (tokens) بين أجزاء المادة الواحدة (15% من 512)
     chunks_data_dir: Path = BASE_DIR / "data" / "processed" / "chunks"  # يحدد مسار حفظ ملفات الـ (chunks) بصيغة (jsonl)
     index_dir: Path = BASE_DIR / "data" / "index"  # يحدد مسار حفظ فهرس (Qdrant) المحلي
     collection_name: str = "sanad_laws"  # يحدد اسم الـ (collection) جوه (Qdrant)
     embedding_batch_size: int = 4  # يحدد عدد النصوص اللي بتتحول لـ (vectors) في المرة الواحدة
+    embedding_half_precision: bool = True  # يحدد دقة الموديل (fp16) للفهرس والأسئلة (اتقاس بـ scripts/compare_precision.py)
     search_top_k: int = 5  # يحدد عدد النتايج اللي البحث بيرجعها
 
 
