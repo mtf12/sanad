@@ -2,7 +2,6 @@
 
 import sys
 from datetime import date
-
 from config.settings import Settings, get_settings
 from retrieval.bm25_search import search_by_words
 from retrieval.direct_lookup import look_up_articles

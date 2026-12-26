@@ -1,7 +1,6 @@
 # Keep real monitoring keys of the shell away from every test.
 
 import os
-
 import pytest
 
 

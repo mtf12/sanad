@@ -1,9 +1,7 @@
 # Give the writer the full text of every found article, or the part around the found chunk when it is very long.
 
 from datetime import date
-
 from tokenizers import Tokenizer
-
 from ingestion.cleaner_chunker import count_tokens
 from retrieval.direct_lookup import load_catalogue
 from retrieval.vector_store import is_repealed, load_chunks_by_id

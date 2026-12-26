@@ -7,10 +7,8 @@ import re
 import threading
 import uuid
 from datetime import date, timedelta
-
 import pytest
 from fastapi.testclient import TestClient
-
 import api.main
 from api.auth import COOKIE_NAME
 from config.settings import Settings
@@ -173,7 +171,7 @@ def test_busy(start):
 @pytest.mark.parametrize("values, limit", [
     ({"session_questions_per_minute": 2}, "session_minute"),
     ({"ip_questions_per_minute": 2}, "ip_minute"),
-    ({"daily_question_limit": 20}, "ip_day"),
+    ({"daily_question_limit": 20, "ip_daily_share": 0.1}, "ip_day"),
     ({"daily_question_limit": 2, "ip_daily_share": 1}, "day_all"),
 ])
 def test_limits(start, values, limit):

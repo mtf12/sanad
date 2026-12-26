@@ -2,10 +2,8 @@
 
 import json
 from collections import Counter
-
 import pytest
 from fastapi.testclient import TestClient
-
 from api.main import create_app
 from config.settings import BASE_DIR, get_settings
 

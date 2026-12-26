@@ -1,10 +1,9 @@
 # Build what the user sees for a citation: law name, article number, official link and the clause.
 
 import re
-
 from retrieval.bm25_search import normalize_text
 
-# A clause is a number or one or two Arabic letters, such as «1-أ».
+# A number or 1-2 Arabic letters, as in «1-أ».
 CLAUSE_PART_PATTERN = re.compile(r"\d+|(?<![ء-ي])[ء-ي]{1,2}(?![ء-ي])")
 
 

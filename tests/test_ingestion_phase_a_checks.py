@@ -2,9 +2,7 @@
 
 import re
 from collections import Counter
-
 import pytest
-
 from config.settings import get_settings
 from ingestion.cleaner_chunker import clean_document, is_protected_line, load_extracted_document, parse_document_structure
 

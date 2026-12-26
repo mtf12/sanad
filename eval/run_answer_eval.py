@@ -11,7 +11,6 @@ from collections.abc import Callable
 from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
-
 from agent.answer import answer_question, load_library
 from agent.report_team import TEAM_PROMPT_VERSIONS
 from agent.understand import has_follow_up_sign, understand_question
@@ -26,24 +25,20 @@ from model.prompts import UNDERSTAND_PROMPT_VERSION, WRITE_PROMPT_VERSION
 from retrieval.bm25_search import normalize_text
 from retrieval.vector_store import open_vector_store
 
-# The earlier messages, the new question and what its rewrite must and must not hold.
+# Earlier messages, the new question and the checks of its rewrite.
 FOLLOW_UPS_PATH = BASE_DIR / "eval" / "datasets" / "follow_up_questions.jsonl"
-# The comparisons and reports, with the articles each one should cite.
+# Comparisons and reports, with the articles each one should cite.
 BIG_REQUESTS_PATH = BASE_DIR / "eval" / "datasets" / "big_requests.jsonl"
-# The two ways a big request is answered, and whether the team is on in each.
-BIG_WAYS = {"team": True, "one-writer": False}
-# The verdicts written by hand: run, id, attempt ("shown" or the number of a rejected one) and verdict.
+# Hand written verdicts: run, id, attempt ("shown" or a rejected one's number) and verdict.
 LABELS_PATH = BASE_DIR / "eval" / "datasets" / "answer_labels.jsonl"
-# The committed report of the answer measures.
-REPORT_PATH = BASE_DIR / "eval" / "ANSWER_RESULTS.md"
-# The statuses that tell the user the laws have no answer.
-NOT_IN_LIBRARY = ["not_found", "out_of_scope", "article_not_found"]
-# More than this share of follow-up lines understood wrongly makes the other way measured too.
-FOLLOW_UP_LIMIT = 0.1
-# This many questions in a row with no answer mean the model service is down.
-MAX_FAILURES_IN_A_ROW = 3
-# The text of a measure that has no saved result yet.
-WAITING = "waiting for the key"
+REPORT_PATH = BASE_DIR / "eval" / "ANSWER_RESULTS.md"  # committed report
+
+FOLLOW_UP_LIMIT = 0.1  # a higher share of wrong follow-ups measures the other way too
+MAX_FAILURES_IN_A_ROW = 3  # then the model service is down
+
+BIG_WAYS = {"team": True, "one-writer": False}  # is the team on in each way
+NOT_IN_LIBRARY = ["not_found", "out_of_scope", "article_not_found"]  # statuses with no answer
+WAITING = "waiting for the key"  # measure with no saved result
 
 
 # Read a jsonl file, or nothing when it does not exist.

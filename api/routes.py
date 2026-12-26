@@ -1,16 +1,13 @@
 # Web addresses of the library: health, the laws API and the website pages.
 
 import json
-
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
-
 from config.settings import BASE_DIR
 
-# Folder of the website pages.
-PAGES_DIR = BASE_DIR / "ui" / "pages"
-
 router = APIRouter()
+
+PAGES_DIR = BASE_DIR / "ui" / "pages"  # the website pages
 
 
 # Say that the server is up and how many laws it loaded.

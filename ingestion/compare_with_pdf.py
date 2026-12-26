@@ -6,7 +6,6 @@ import unicodedata
 from collections import Counter
 from difflib import SequenceMatcher
 from pathlib import Path
-
 from config.settings import get_settings
 from ingestion.cleaner_chunker import (BULLET_START_PATTERN, clean_document, is_page_number_line, is_protected_line,
                                        parse_document_structure, read_split_digits, remove_page_number_from_edges)
@@ -14,26 +13,19 @@ from ingestion.compare_old_chunks import count_meaning, normalize_text
 from ingestion.site_reader import (find_issuing_end, line_to_text, measure_common_words, normalize_heading_line,
                                    read_order_key, read_pdf_document)
 
-# A broken PDF font repeats this pair, which no Arabic word holds.
-BROKEN_FONT_MARK = "ىى"
-# A list number or letter in the middle of a line: after a stop or a colon and before an Arabic word.
+SNIPPET_CONTEXT_WORDS = 10  # shown before and after a difference
+HEADER_MIN_PAGES = 3  # on this many pages: a running header
+HEADER_TOP_LINES = 2  # top lines a running header can take
+
+# List number or letter mid-line: after a stop or colon, before an Arabic word.
 INLINE_MARKER_PATTERN = re.compile(r"((?:^|[:.؛])\s*)(?:\d{1,2}|[أ-ي])\s*[.\-)]\s*(?=-?\s*[ء-ي])", re.MULTILINE)
-# Letters of other keyboards that some files use for the same Arabic letters.
-LOOKALIKE_LETTERS = str.maketrans("یکھہ", "يكهه")
-# Negation words that the old chunk comparison does not count (إلا and ألا after normalising).
-EXTRA_NEGATION_WORDS = ("الا", "والا")
-# The number of words shown before and after a difference.
-SNIPPET_CONTEXT_WORDS = 10
-# A line found among the top lines of this many pages is a running header.
-HEADER_MIN_PAGES = 3
-# The number of top lines of a page that a running header can take.
-HEADER_TOP_LINES = 2
-# Digits the PDF wrote one by one with spaces, in reverse order.
-SPLIT_DIGITS_PATTERN = re.compile(r"(?<!\d)\d(?: \d)+(?!\d)")
-# The line that starts the signature of a law.
-SIGNATURE_LINE_PATTERN = re.compile(r"^صدر\s+(?:في|بتاريخ)(?!\w)")
-# The order of the difference kinds in the report.
-KIND_ORDER = {"important": 0, "wording": 1}
+SPLIT_DIGITS_PATTERN = re.compile(r"(?<!\d)\d(?: \d)+(?!\d)")  # digits spaced one by one, reversed
+SIGNATURE_LINE_PATTERN = re.compile(r"^صدر\s+(?:في|بتاريخ)(?!\w)")  # starts the signature of a law
+
+BROKEN_FONT_MARK = "ىى"  # broken PDF font, no Arabic word has it
+LOOKALIKE_LETTERS = str.maketrans("یکھہ", "يكهه")  # other keyboards' forms of Arabic letters
+EXTRA_NEGATION_WORDS = ("الا", "والا")  # negations (إلا, ألا) the old comparison misses
+KIND_ORDER = {"important": 0, "wording": 1}  # order in the report
 
 
 # Join the title and the lines of an article into one text.

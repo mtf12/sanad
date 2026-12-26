@@ -3,22 +3,21 @@
 import json
 import random
 import re
-
 from config.settings import BASE_DIR, Settings, get_settings
 from guardrails.pii_masker import MATCHING_CHARACTERS
 from guardrails.policy_guard import (PERCENT_PATTERN, check_answer, clean_digits, extract_amounts, group_numbers,
                                      read_items)
 from retrieval.bm25_search import normalize_text
 
-# The same articles are picked in every run.
-SEED = 42
-# The number of articles the guard is measured on.
-ARTICLE_COUNT = 200
-# Answers written by hand, correct and wrong on purpose.
+# Prepared answers, some wrong on purpose.
 ANSWERS_PATH = BASE_DIR / "eval" / "datasets" / "guard_answers.jsonl"
+
+SEED = 42  # same articles in every run
+ARTICLE_COUNT = 200  # articles the guard is measured on
+
 # A sentence ends at a new line, a full stop or an Arabic semicolon.
 SENTENCE_END_PATTERN = re.compile(r"\n|(?<=[^\d][.؛])\s+")
-# An amount written twice, «(30) ثلاثين», which checks the number words against the digits.
+# An amount written twice, «(30) ثلاثين», checks number words against digits.
 WRITTEN_TWICE_PATTERN = re.compile(r"\(\s*(\d[\d,]*)\s*%?\s*\)\s*%?([^()\n.،؛:]+)")
 
 

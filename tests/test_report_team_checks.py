@@ -3,9 +3,7 @@
 import json
 import random
 import threading
-
 import pytest
-
 from config.settings import BASE_DIR
 from model.prompts import ANALYSE_SYSTEM, RESEARCH_SYSTEM, REVIEW_SYSTEM, UNDERSTAND_SYSTEM
 from tests.test_answer import ARTICLE_ID, FakeLibrary, make_article, sent, understood, written

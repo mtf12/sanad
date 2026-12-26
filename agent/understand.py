@@ -3,9 +3,7 @@
 import logging
 import re
 import time
-
 from pydantic import ValidationError
-
 from config.settings import Settings
 from guardrails.pii_masker import mask_personal_data
 from model.llm_client import CallCounter, LlmError, generate_json
@@ -15,14 +13,13 @@ from retrieval.direct_lookup import REGULATION_PATTERN, parse_law_type, parse_qu
 
 logger = logging.getLogger(__name__)
 
-# The value of the audience when the user did not say it.
-NOT_MENTIONED = "not mentioned"
-# The first words of a follow-up question, after normalization.
+NOT_MENTIONED = "not mentioned"  # the value of the audience when the user did not say it
+
+# First words of a follow-up question, after normalization.
 FOLLOW_UP_STARTS = ["وماذا", "وهل", "طب", "طيب", "ولو", "and", "what about", "what if"]
-# The words that point back to an earlier message.
+# Words that point to an earlier message.
 POINTING_BACK_PATTERN = re.compile(r"(?<!\w)(?:[وبل]?ذلك|(?:هذه|تلك) الحاله|هذا الامر|that case|this case)(?!\w)")
-# An article number as article ids write it.
-ARTICLE_NUMBER_PATTERN = re.compile(r"\d{1,4}(?:-bis(?:-\d+)?)?")
+ARTICLE_NUMBER_PATTERN = re.compile(r"\d{1,4}(?:-bis(?:-\d+)?)?")  # as article ids write it
 
 
 # Tell Arabic from English by the letters of the question.

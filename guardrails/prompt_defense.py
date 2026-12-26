@@ -1,7 +1,6 @@
 # Refuse empty, too long and prompt-injection questions before any model call.
 
 import re
-
 from guardrails.pii_masker import remove_invisible_characters
 from retrieval.bm25_search import normalize_text
 

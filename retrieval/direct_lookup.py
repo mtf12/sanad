@@ -3,7 +3,6 @@
 import re
 from datetime import date
 from functools import lru_cache
-
 from retrieval.bm25_search import normalize_text, tokenize
 from retrieval.vector_store import is_repealed, load_chunks_by_id, load_saved_payloads
 
@@ -20,6 +19,7 @@ AFTER_HUNDRED_PATTERN = r"(?:\s+بعد\s+(?:\w+\s+)?(?:\w*(?:مائ|مئ|ماي)
 ORDINAL_PATTERN = (rf"(?:(?:ال)?(?:{UNIT_PATTERN})(?:\s+عشره?|\s+و\s*(?:ال)?{TEN_PATTERN})?(?!\w){AFTER_HUNDRED_PATTERN}"
                    rf"|(?:ال){TEN_PATTERN}(?!\w){AFTER_HUNDRED_PATTERN}"
                    rf"|(?:ال)(?:مائه|مئه|مايه)(?!\w)(?!\s+و\s*(?:ال)?(?:{UNIT_PATTERN}|{'|'.join(TEN_WORDS)})))")
+
 # «المادة 5», «مادة رقم (5) مكرر (1)», «المادة الثانية».
 ARABIC_ARTICLE_PATTERN = re.compile(
     rf"(?<!\w)[وفبكل]{{0,3}}(?:ا)?(?:ل)?ماده\s*(?:رقم\s*)?\(?\s*(?P<number>\d{{1,4}}|{ORDINAL_PATTERN})"
@@ -44,16 +44,14 @@ TYPE_PATTERNS = [
 ]
 # The question asks for the executive regulation and not the law.
 REGULATION_PATTERN = re.compile(r"لائح\w*\s+(?:ال)?تنفيذي|executive regulation")
+
 # The words that can come just before the name of a law.
 NAME_TRIGGERS = {"قانون", "بقانون", "لقانون", "وقانون", "مرسوم", "قرار", "لائحه", "تنفيذيه"}
-# The triggers that ask for a decision or a regulation.
-DECISION_TRIGGERS = {"قرار", "لائحه"}
+DECISION_TRIGGERS = {"قرار", "لائحه"}  # the triggers that ask for a decision or a regulation
 # The words skipped between a trigger and the name.
 BEFORE_NAME_WORDS = NAME_TRIGGERS | {"في", "شان", "بشان", "اصدار"}
-# The words a name can't end with.
-LINKING_WORDS = {"في", "عن", "علي", "من", "و", "مع", "او"}
-# The word endings ignored when comparing names.
-WORD_ENDINGS = ["ات", "ين", "ون", "ه"]
+LINKING_WORDS = {"في", "عن", "علي", "من", "و", "مع", "او"}  # the words a name can't end with
+WORD_ENDINGS = ["ات", "ين", "ون", "ه"]  # the word endings ignored when comparing names
 # The popular names that are not words of the official name, as written before the endings are removed.
 COMMON_NAMES = {("عمل",): ("علاقات", "عمل"),
                 ("احوال", "شخصيه", "لغير", "مسلمين"): ("احوال", "شخصيه", "مدني")}

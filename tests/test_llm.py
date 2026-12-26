@@ -3,11 +3,9 @@
 import logging
 import time
 from types import SimpleNamespace
-
 import httpx
 import pytest
 from google.genai._interactions_errors import APIError, APITimeoutError
-
 from config.settings import Settings
 from model.authorities import pick_authority
 from model.llm_client import (CallCounter, LlmError, LlmLimitError, LlmNoKeyError, create_gemini_client,

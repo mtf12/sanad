@@ -1,10 +1,8 @@
 # Tests for PDF text extraction and cleaning.
 
 from pathlib import Path
-
 import pymupdf
 import pytest
-
 from config.settings import get_settings
 from ingestion.cleaner_chunker import (
     clean_document,

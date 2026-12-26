@@ -2,7 +2,6 @@
 
 from collections.abc import Callable
 from typing import TypedDict
-
 from config.settings import Settings
 from model.llm_client import CallCounter
 from model.prompts import WrittenAnswer

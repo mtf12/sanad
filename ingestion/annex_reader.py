@@ -5,28 +5,20 @@ import re
 from itertools import takewhile
 from multiprocessing import Pool
 from pathlib import Path
-
 import pymupdf
-
 from config.settings import get_settings
 from ingestion.cleaner_chunker import BULLET_START_PATTERN
 from ingestion.pdf_extractor import extract_page_blocks, is_full_width_row, is_row_number, starts_with_header_row
 
-# The annexes read by one process before a new one is started, to keep the memory small.
-FILES_PER_PROCESS = 20
-# A line lower than this share of the page height can be the running footer.
-FOOTER_HEIGHT = 0.92
-# A page with a picture and fewer characters than this is read only as a picture.
-PICTURE_PAGE_CHARACTERS = 300
-# A longer line is running text, not the title of an annex.
-LONGEST_TITLE = 200
-# Two columns of two pages this close (in points) are the same column.
-SAME_COLUMN_DISTANCE = 15
-# The stretching stroke written inside a word to justify the line.
-TATWEEL_PATTERN = re.compile("ـ+(?=[ء-ي\u064b-\u0652])")
+FILES_PER_PROCESS = 20  # then a new process, to keep memory small
+FOOTER_HEIGHT = 0.92  # page height share, lower can be the footer
+PICTURE_PAGE_CHARACTERS = 300  # fewer, with a picture: picture only
+LONGEST_TITLE = 200  # longer is running text, not an annex title
+SAME_COLUMN_DISTANCE = 15  # points, columns of two pages this close match
+
+TATWEEL_PATTERN = re.compile("ـ+(?=[ء-ي\u064b-\u0652])")  # stretching stroke that justifies a line
 TITLE_PATTERN = re.compile(r"^(?:(?:ال)?(?:جدول|ملحق|مرفق|قائمة|نموذج|كشف)(?!\w)|مرفقات|ملحقات)")
-# Single digits separated by spaces on one line.
-DIGIT_RUN_PATTERN = re.compile(r"(?<![^\s(])\d(?: \d)+(?![^\s)])")
+DIGIT_RUN_PATTERN = re.compile(r"(?<![^\s(])\d(?: \d)+(?![^\s)])")  # spaced single digits
 ARABIC_LETTER_PATTERN = re.compile("[ء-ي]")
 
 

@@ -5,10 +5,8 @@ import re
 from collections import Counter
 from datetime import date
 from pathlib import Path
-
 from bs4 import BeautifulSoup
 from bs4.element import NavigableString, Tag
-
 from config.settings import get_settings
 from ingestion.annex_reader import build_annex, join_wrapped_lines, read_annex_pages
 from ingestion.chunker import build_article_ids
@@ -16,12 +14,12 @@ from ingestion.cleaner_chunker import (ARTICLE_HEADING_PATTERN as PDF_HEADING_PA
                                        clean_document, find_article_number_problems, parse_document_structure, read_article_heading)
 from ingestion.pdf_extractor import extract_pdf
 
-# The reviewed typing mistakes of the site in article headings, each proven by the official PDF.
+# Reviewed heading typos of the site, each proven by the official PDF.
 HEADING_FIXES_PATH = Path(__file__).with_name("heading_fixes.json")
-# The smallest share of common words that says the page article and the PDF article are the same one.
-SAME_ARTICLE_WORDS_RATIO = 0.5
-# The smallest share of common words that says an annex table is the table already printed on the page.
-SAME_TABLE_WORDS_RATIO = 0.5
+
+SAME_ARTICLE_WORDS_RATIO = 0.5  # common words: same page and PDF article
+SAME_TABLE_WORDS_RATIO = 0.5  # common words: table already on the page
+
 # An article that mentions an annex or a table of its law.
 ANNEX_MENTION_PATTERN = re.compile(r"(?<!\w)[وفبك]?(?:ال|لل|ل)?(?:ملحق|ملاحق|جدول|جداول)(?:ين|ان|ي|ات)?(?!\w)(?!\s+(?:ال)?(?:أعمال|زمني))")
 # What an annex holds, by the words of the articles that mention it.
@@ -29,7 +27,7 @@ ANNEX_CONTENT_PATTERNS = {"fines": r"غرام|مخالف|جزاء", "fees": r"ر
                           "forms": r"نموذج|نماذج", "technical specifications": r"مواصف|اشتراطات|متطلبات"}
 
 DIACRITICS_PATTERN = re.compile(r"[\u064b-\u065f\u0670]")
-# Invisible characters the site uses for indentation and text direction.
+# Site indentation and direction marks.
 INVISIBLE_PATTERN = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
 # HTML tags that always start a new line.
 BLOCK_TAGS = {"p", "div", "li", "ol", "ul", "blockquote", "tbody", "thead", "tr", "h1", "h2", "h3", "h4", "h5", "h6"}
@@ -45,7 +43,6 @@ LEGISLATION_TYPE_PATTERNS = [
     ("قرار رئيس الدولة", r"قرار\s+رئيس\s+الدولة"),
     ("قرار المجلس الأعلى للاتحاد", r"قرار\s+المجلس\s+الأعلى\s+للاتحاد"),
 ]
-
 ORDINAL_UNITS = ["الأولى", "الثانية", "الثالثة", "الرابعة", "الخامسة", "السادسة", "السابعة", "الثامنة", "التاسعة"]
 ORDINAL_NUMBERS = {
     **{word: number for number, word in enumerate(ORDINAL_UNITS + ["العاشرة"], start=1)},
@@ -73,13 +70,10 @@ SECTION_RANK_PATTERNS = [
 # The separator before a second level named in the same heading: a level word with its order, or a numbered sub-heading.
 NEXT_LEVEL_PATTERN = re.compile(r"\s*[:/\-–—]\s*(?=(?:ال)?(?:كتاب|قسم|باب|فصل|فرع)\s+ال(?:أول|ثاني|ثالث|رابع|خامس|سادس|سابع|ثامن|تاسع|عاشر|حادي)"
                                 r"|\d+\s*[\.\)])")
-# The level of a chapter and of any heading without a level word; levels above it are the part.
-CHAPTER_RANK = 4
-# The deepest heading level (a numbered sub-heading).
-LAST_RANK = 7
+CHAPTER_RANK = 4  # level of a chapter and of headings without a level word; above it is the part
+LAST_RANK = 7  # deepest level, a numbered sub-heading
 
-# The verb of an explicit repeal.
-REPEAL_VERB = r"(?<!\w)و?(?:ي|ت)لغ[ىي](?!\w)\s+"
+REPEAL_VERB = r"(?<!\w)و?(?:ي|ت)لغ[ىي](?!\w)\s+"  # the verb of an explicit repeal
 LAW_REFERENCE = (r"(?:" + "|".join(f"(?P<type{index}>{pattern})" for index, (_, pattern) in enumerate(LEGISLATION_TYPE_PATTERNS))
                  + r")(?:\s+رقم)?\s*\(\s*(?P<number>\d+)\s*\)\s*لسن[ةه]\s*(?P<year>\d{4})")
 DIRECT_REPEAL_PATTERN = re.compile(REPEAL_VERB + r"(?:(?:كلا?\s+من|العمل\s+ب)\s*)?" + LAW_REFERENCE)

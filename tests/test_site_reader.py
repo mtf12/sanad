@@ -1,9 +1,7 @@
 # Tests for reading the saved site pages of the laws.
 
 import json
-
 import pytest
-
 from ingestion.compare_with_pdf import classify_difference, find_important_differences, remove_pdf_noise
 from ingestion.annex_reader import build_annex, clean_text
 from ingestion.chunker import build_annex_section, find_legal_status

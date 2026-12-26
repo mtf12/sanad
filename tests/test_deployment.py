@@ -2,11 +2,9 @@
 
 import ast
 from pathlib import Path
-
 from config.settings import BASE_DIR
 
-# The module the server starts from.
-SERVER_MODULE = "api.main"
+SERVER_MODULE = "api.main"  # the server starts from it
 
 
 # Find the file of a module of this project, or None for a library.

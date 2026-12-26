@@ -6,10 +6,8 @@ from datetime import date
 from functools import partial
 from types import SimpleNamespace
 from unittest.mock import MagicMock
-
 import pytest
 from qdrant_client import QdrantClient, models
-
 from config.settings import Settings
 from model import context_builder
 from retrieval import search

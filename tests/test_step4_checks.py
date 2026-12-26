@@ -1,11 +1,9 @@
 # Check step 4 from outside: personal data, injection, the guard, the failure table and the saved evaluation files.
 
 import time
-
 import pytest
 from google import genai
 from google.genai import types
-
 from agent.answer import answer_question
 from config.settings import Settings
 from eval import run_answer_eval

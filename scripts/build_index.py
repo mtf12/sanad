@@ -5,17 +5,14 @@ import json
 import math
 import time
 from pathlib import Path
-
 from config.settings import Settings, get_settings
 from retrieval.bm25_search import build_document_vector, calculate_average_length
 from retrieval.embedding import embed_texts, find_longest_input, load_embedding_model
 from retrieval.vector_store import (build_point_id, create_collection, delete_points, has_current_layout,
                                     load_saved_payloads, open_vector_store, save_chunks_to_store, update_saved_chunk)
 
-# The number of values in every vector of the embedding model.
-VECTOR_SIZE = 1024
-# A progress line is printed after this many batches.
-PROGRESS_EVERY = 100
+VECTOR_SIZE = 1024  # values per embedding vector
+PROGRESS_EVERY = 100  # batches between progress lines
 
 
 # Read the chunks of all jsonl files in file name order.

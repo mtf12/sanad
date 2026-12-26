@@ -9,28 +9,25 @@ import sys
 import time
 from datetime import date
 from pathlib import Path
-
 from config.settings import BASE_DIR, Settings, get_settings
 from eval.metrics import calculate_hit_rate, calculate_mrr, find_correct_rank
 from retrieval.embedding import load_embedding_model
 from retrieval.search import load_search_reranker, search_laws
 from retrieval.vector_store import open_vector_store
 
-# The number of results asked for every question.
-EVAL_TOP_K = 10
-# The values of k reported as Hit@k.
-HIT_LEVELS = [1, 3, 5, 10]
-# The file of questions with their expected articles and chunks.
+# Questions with their expected articles and chunks.
 QUESTIONS_PATH = BASE_DIR / "eval" / "datasets" / "retrieval_questions.jsonl"
-# The committed table that compares the search setups.
-RESULTS_PATH = BASE_DIR / "eval" / "RESULTS.md"
-# The folder of the detailed result files.
-RESULTS_DIR = BASE_DIR / "eval" / "results"
-# Which searches each value of --search turns on (meaning, words).
+RESULTS_PATH = BASE_DIR / "eval" / "RESULTS.md"  # committed table of the setups
+RESULTS_DIR = BASE_DIR / "eval" / "results"  # detailed result files
+
+EVAL_TOP_K = 10  # results asked per question
+HIT_LEVELS = [1, 3, 5, 10]  # values of k for Hit@k
+
+# --search value: (meaning, words).
 SEARCH_MODES = {"meaning": (True, False), "words": (False, True), "hybrid": (True, True)}
-# The question types that have no answer in the laws.
-NO_ANSWER_TYPES = ["near_no_answer", "out_of_scope"]
-# The fixed text above the comparison table.
+NO_ANSWER_TYPES = ["near_no_answer", "out_of_scope"]  # no answer in the laws
+
+# Fixed text above the comparison table.
 RESULTS_HEADER = """# Retrieval results
 
 - The line `dense` is history: 60 questions (40 with an answer), 37 laws, results are chunks.

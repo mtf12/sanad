@@ -7,21 +7,20 @@ import threading
 import traceback
 import uuid
 from typing import Literal
-
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ValidationError
-
 from agent.answer import FIXED_TEXTS, answer_question
 from api.auth import find_client_ip, hash_ip, read_session, set_session_cookie
 from api.limits import LimitReached, admit_question, count_big_request, describe_limit, read_day
 
-# Longest conversation title, taken from the first question.
-TITLE_LENGTH = 80
-# Seconds a user is asked to wait when too many questions are waiting.
-BUSY_RETRY_SECONDS = 30
+logger = logging.getLogger(__name__)
+router = APIRouter()
 
-# The messages of the errors that are not limits.
+TITLE_LENGTH = 80  # cut from the first question
+BUSY_RETRY_SECONDS = 30  # wait told to users when the queue is full
+
+# Messages of the errors that are not limits.
 ERROR_MESSAGES = {
     "not_ready": {"ar": "الإجابة عن الأسئلة غير متاحة الآن، ويمكنك قراءة نصوص القوانين في المكتبة.",
                   "en": "Answering questions is not available now; you can read the texts of the laws in the library."},
@@ -30,10 +29,6 @@ ERROR_MESSAGES = {
     "failed": {"ar": "حدث خطأ أثناء إعداد الإجابة. حاول مرة أخرى.",
                "en": "Something went wrong while preparing the answer. Please try again."},
 }
-
-logger = logging.getLogger(__name__)
-
-router = APIRouter()
 
 
 # What the page sends to ask a question.

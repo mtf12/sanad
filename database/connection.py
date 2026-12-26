@@ -3,12 +3,10 @@
 import uuid
 from datetime import date
 from pathlib import Path
-
 import psycopg
 from psycopg.rows import dict_row
 
-# The SQL file that creates the tables.
-SCHEMA_PATH = Path(__file__).with_name("schema.sql")
+SCHEMA_PATH = Path(__file__).with_name("schema.sql")  # creates the tables
 
 
 # Open one connection that commits when its block ends, so threads never share one.

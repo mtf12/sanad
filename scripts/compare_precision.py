@@ -3,13 +3,11 @@
 import gc
 import statistics
 import time
-
 from config.settings import Settings, get_settings
 from retrieval.embedding import embed_texts, load_embedding_model
 from scripts.build_index import load_chunks
 
-# The number of chunks compared.
-SAMPLE_SIZE = 200
+SAMPLE_SIZE = 200  # chunks compared
 
 
 # Take chunks spread evenly over the categories and, inside each, over the lengths.

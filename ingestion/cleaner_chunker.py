@@ -7,13 +7,15 @@ import statistics
 from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
-
 from tokenizers import Tokenizer
-
 from config.settings import get_settings
 
-# A line that appears in more than this share of a file's pages is a header or footer.
-HEADER_PAGE_RATIO = 0.5
+HEADER_PAGE_RATIO = 0.5  # page share that makes a line a header or footer
+HEADING_TITLE_MAX_WORDS = 10
+PERSON_NAME_MAX_WORDS = 6
+SIGNATURE_TITLE_MAX_WORDS = 8
+TOKEN_LIMITS = [256, 384, 512, 768, 1024]
+LONGEST_SECTIONS_COUNT = 10
 
 ARTICLE_HEADING_PATTERN = re.compile(
     r"^(?:ال)?مادة\s*\(\s*(\d+)\s*\)(?:\s*(مكرر\S*)(?:\s*\(\s*(\d+)\s*\))?)?$"
@@ -28,8 +30,11 @@ LEGISLATION_TITLE_PATTERN = re.compile(
     r"^(مرسوم\s*بقانون\s*اتحادي|قانون\s*اتحادي|قرار\s*مجلس\s*الوزراء)\s*رقم\s*\(\s*(\d+)\s*\)\s*لسنة\s*(\d{4})"
 )
 ISSUE_DATE_PATTERN = re.compile(r"^(?:ال)?مو\s*افق\s*:?\s*(\d[\d ]*)\s*/?\s*([^\W\d_]+|\d+)\s*/?\s*(\d[\d ]*)\s*م")
+BULLET_START_PATTERN = re.compile(r"^(?:\d+|[أ-ي])\s*[\.\-)]")
+# Introduces articles quoted inside an amending article; their headings are not new articles.
+QUOTED_TEXT_INTRO_PATTERN = re.compile(r"النص(?:وص)?\s+الآتي")
 
-# The article numbers written as words in the data.
+# Article numbers written as words.
 ORDINAL_ARTICLE_NUMBERS = {"الأولى": 1, "الثانية": 2, "الثالثة": 3, "الرابعة": 4}
 LEGISLATION_TYPE_SLUGS = {
     "قانون اتحادي": "federal-law",
@@ -45,7 +50,9 @@ GREGORIAN_MONTHS = {
     "يناير": 1, "فبراير": 2, "مارس": 3, "أبريل": 4, "مايو": 5, "يونيو": 6,
     "يوليو": 7, "أغسطس": 8, "سبتمبر": 9, "أكتوبر": 10, "نوفمبر": 11, "ديسمبر": 12,
 }
-BULLET_START_PATTERN = re.compile(r"^(?:\d+|[أ-ي])\s*[\.\-)]")
+# Printed twice in the original PDF and accepted.
+ACCEPTED_DUPLICATE_ARTICLES = {"cabinet-decision-46-2024": {(35, "")}, "cabinet-decision-32-2018": {(26, "")}}
+
 # Exact words that the extraction glued together or split apart, with their correct form.
 SPACING_CORRECTIONS = {
     "قرارمجلس": "قرار مجلس",
@@ -101,21 +108,12 @@ SPACING_CORRECTIONS = {
     "و الجهة": "والجهة",
     "و تقديم": "وتقديم",
 }
-# Match a correction only as whole words (Arabic diacritics count as part of the word).
+# Whole words only (Arabic diacritics count as part of the word).
 SPACING_ERROR_PATTERN = re.compile(
     r"(?<![\w\u064b-\u065f\u0670])(?:" + "|".join(map(re.escape, SPACING_CORRECTIONS)) + r")(?![\w\u064b-\u065f\u0670])"
 )
-# Spaced digits in brackets after "المادة": the PDF wrote the digits of the number in reverse.
+# Spaced digits in brackets after "المادة": the PDF wrote the number reversed.
 REVERSED_ARTICLE_NUMBER_PATTERN = re.compile(r"(المادة\s*)\(\s*(\d(?: \d)+)\s*\)")
-HEADING_TITLE_MAX_WORDS = 10
-PERSON_NAME_MAX_WORDS = 6
-SIGNATURE_TITLE_MAX_WORDS = 8
-TOKEN_LIMITS = [256, 384, 512, 768, 1024]
-LONGEST_SECTIONS_COUNT = 10
-# Text that introduces articles quoted inside an amending article (the quoted headings are not new articles).
-QUOTED_TEXT_INTRO_PATTERN = re.compile(r"النص(?:وص)?\s+الآتي")
-# Duplicate article numbers that are printed twice in the original PDF and accepted as they are.
-ACCEPTED_DUPLICATE_ARTICLES = {"cabinet-decision-46-2024": {(35, "")}, "cabinet-decision-32-2018": {(26, "")}}
 
 
 # Read one extraction JSON file.

@@ -2,7 +2,6 @@
 
 from langgraph.graph import END, START, StateGraph
 from langsmith import tracing_context
-
 from agent.answer import (find_articles, look_up_first, reply_not_found, reply_without_search, run_stage, write_answer,
                           write_checked_answer)
 from agent.report_team import analyse, check_draft, research, review, write_draft

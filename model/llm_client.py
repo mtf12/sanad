@@ -4,11 +4,9 @@ import json
 import logging
 import time
 from dataclasses import dataclass
-
 from google import genai
 from google.genai import types
 from google.genai._interactions_errors import APIError
-
 from config.settings import Settings
 from monitoring.tracing import record_failed_call, record_usage, trace_step
 

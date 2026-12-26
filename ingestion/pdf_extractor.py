@@ -5,46 +5,25 @@ import logging
 import re
 import unicodedata
 from pathlib import Path
-
 import pymupdf
 from bidi import get_display
-
 from config.logging import setup_logging
 from config.settings import get_settings
 
 logger = logging.getLogger(__name__)
 
-# A wider gap than this share of the font size separates two words.
-WORD_GAP_RATIO = 0.1
+WORD_GAP_RATIO = 0.1  # font size share, wider gap splits words
+SAME_POSITION_TOLERANCE = 0.2  # points, closer is the same place
+SPACE_NEIGHBOR_RATIO = 0.5  # farther space does not belong to a letter
+SAME_LINE_RATIO = 0.35  # smaller height difference: same line
+TABLE_BORDER_THICKNESS = 3  # points, a shape this thin is a border
+TABLE_BORDER_TOLERANCE = 1  # gap allowed between border pieces
+TABLE_EDGE_MERGE_DISTANCE = 4  # closer cell edges are the same edge
+FAR_JUMP_RATIO = 10  # bigger jump up starts a new block
+FOOTER_ZONE_RATIO = 0.85  # page height share, lines below are footer
+INVISIBLE_TEXT_TYPE = 3  # hidden text like OCR, not extracted
 
-# Places closer than this many points are the same place.
-SAME_POSITION_TOLERANCE = 0.2
-
-# A space farther than this from a letter does not belong to it.
-SPACE_NEIGHBOR_RATIO = 0.5
-
-# Letters with a smaller height difference than this are on one line.
-SAME_LINE_RATIO = 0.35
-
-# A drawn shape this thin, in points, is a table border.
-TABLE_BORDER_THICKNESS = 3
-
-# Small gap allowed between the pieces of one table border.
-TABLE_BORDER_TOLERANCE = 1
-
-# Cell edges closer than this are the same column or row edge.
-TABLE_EDGE_MERGE_DISTANCE = 4
-
-# A jump up bigger than this in writing order starts a new block.
-FAR_JUMP_RATIO = 10
-
-# Lines below this share of the page height are the footer.
-FOOTER_ZONE_RATIO = 0.85
-
-# Hidden text, like OCR layers, is not extracted.
-INVISIBLE_TEXT_TYPE = 3
-
-# Correct text of each Sakkal Majalla glyph, built from all project files and checked on page images, with brackets stored reversed.
+# Sakkal Majalla glyphs, from all project files, checked on page images; brackets reversed.
 SAKKAL_MAJALLA_GLYPHS = {
     3: " ", 4: "!", 5: "\"", 6: "#", 7: "$", 8: "%", 11: ")", 12: "(", 13: "*",
     14: "+", 15: ",", 16: "-", 17: ".", 18: "/", 19: "0", 20: "1", 21: "2",
@@ -87,12 +66,11 @@ SAKKAL_MAJALLA_GLYPHS = {
     1906: "ح", 1907: "ح", 1909: "خ", 1912: "خ", 2153: "ف", 2221: "ف", 2222: "ق", 2236: "ه",
     2270: "لله", 2898: "إ",
 }
-
-# TrueType bracket glyphs, stored reversed because bidi flips them again.
+# TrueType brackets, stored reversed because bidi flips them again.
 BRACKET_GLYPHS = {11: ")", 12: "("}
+
 # A row number: digits with an optional «/letter» and an optional closing mark.
 ROW_NUMBER_PATTERN = re.compile(r"\d+(?:\s*/\s*[أ-يA-Za-z])?\s*[-.)]?")
-
 # Characters expected in the output, others are logged for review.
 ALLOWED_CHARACTERS_PATTERN = re.compile(
     r"[ -~"

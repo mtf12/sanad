@@ -2,7 +2,6 @@
 
 import json
 from typing import Literal
-
 from pydantic import BaseModel
 
 # Saved with every answer, raised with every change of the prompt.

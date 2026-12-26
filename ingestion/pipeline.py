@@ -5,9 +5,7 @@ import sys
 import time
 from collections import Counter
 from pathlib import Path
-
 from tokenizers import Tokenizer
-
 from config.settings import Settings, get_settings
 from ingestion.chunker import build_sections, build_units, chunk_document
 from ingestion.cleaner_chunker import load_tokenizer, summarize_values

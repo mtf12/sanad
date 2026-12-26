@@ -1,9 +1,7 @@
 # Test the retrieval evaluation: ranks, metrics, question loading and the results table.
 
 import json
-
 import pytest
-
 from config.settings import Settings
 from eval import run_eval
 from eval.metrics import calculate_hit_rate, calculate_mrr, find_correct_rank

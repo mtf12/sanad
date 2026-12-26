@@ -3,12 +3,10 @@
 import hashlib
 import re
 from collections import Counter
-
 from tokenizers import Tokenizer
-
 from ingestion.cleaner_chunker import count_tokens
 
-# The line numbering styles that start a clause.
+# Line numbering styles that start a clause.
 CLAUSE_PATTERNS = {
     "word": re.compile(r"^(?:أول|ثاني|ثالث|رابع|خامس|سادس|سابع|ثامن|تاسع|عاشر)\u064b?ا\u064b?\s*:"),
     "number": re.compile(r"^\d{1,2}\s*[\.\-)](?!\d)"),
@@ -16,20 +14,17 @@ CLAUSE_PATTERNS = {
     "dash": re.compile(r"^[-−–]"),
 }
 SENTENCE_ENDINGS = (".", "؛")
-# The whole text of a repealed article is one statement like this.
-REPEAL_PATTERN = re.compile(r"ألغيت (?:المادة )?بموجب[^.:؛]*\.?")
-# An annex with more table rows than this gets one chunk with its link instead of its rows.
-LARGEST_ANNEX_ROWS = 15_000
-# An annex with a larger share of lines and rows holding unreadable letters gets one chunk with its link.
-LARGEST_UNREADABLE_SHARE = 0.5
-# A longer table caption is running text read as a title by mistake.
-LONGEST_CAPTION = 300
-# Column names longer than this together are a row of data read as names by mistake.
-LONGEST_COLUMN_NAMES = 1000
-# The fields every chunk copies from its law.
+REPEAL_PATTERN = re.compile(r"ألغيت (?:المادة )?بموجب[^.:؛]*\.?")  # a whole repealed article
+
+LARGEST_ANNEX_ROWS = 15_000  # more rows: one chunk with the link
+LARGEST_UNREADABLE_SHARE = 0.5  # more unreadable: one chunk with the link
+LONGEST_CAPTION = 300  # longer is running text, not a caption
+LONGEST_COLUMN_NAMES = 1000  # longer is a data row, not column names
+
+# Fields every chunk copies from its law.
 LAW_FIELDS = ["doc_id", "law_name", "short_name", "type", "number", "year", "category", "status", "issue_date",
               "effective_date", "last_update", "amendments_count", "official_link"]
-# The fields every chunk copies from its section.
+# Fields every chunk copies from its section.
 SECTION_FIELDS = ["section_type", "part", "chapter", "article_number", "article_title", "modified", "has_image_annex",
                   "annex_url"]
 

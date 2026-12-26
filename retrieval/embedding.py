@@ -2,8 +2,7 @@
 
 from pathlib import Path
 
-# The longest input, in tokens, that the model reads before cutting.
-MAX_SEQUENCE_LENGTH = 1024
+MAX_SEQUENCE_LENGTH = 1024  # tokens, longer input is cut
 
 
 # Load the local model; the library is imported here so the CI can run the tests without torch.

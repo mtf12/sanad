@@ -9,12 +9,12 @@ MATCHING_CHARACTERS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹０
                                     "0123456789" * 3 + "-" * 6 + " " * 6)
 # Invisible characters that Unicode does not class as formatting: the grapheme joiner and the variation selectors.
 INVISIBLE_MARKS = {"\u034f", *map(chr, range(0xFE00, 0xFE10))}
-# What can stand between the parts of a number, and between the groups of a card, where at least one is needed.
-SEPARATOR = r"[ ./-]{0,3}"
-GROUP_GAP = r"[ ./-]{1,3}"
-# Four years in a row are a list of years and not a card.
-YEARS_PATTERN = re.compile(r"(?:(?:19|20)\d\d){4}")
-# The lengths are limited so that a long text is still read fast.
+
+SEPARATOR = r"[ ./-]{0,3}"  # between the parts of a number
+GROUP_GAP = r"[ ./-]{1,3}"  # between card groups, at least one
+
+YEARS_PATTERN = re.compile(r"(?:(?:19|20)\d\d){4}")  # four years in a row are not a card
+# Lengths are limited to stay fast on long text.
 EMAIL_PATTERN = re.compile(r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,}")
 IBAN_PATTERN = re.compile(rf"(?<![A-Za-z0-9])[A-Za-z]{{2}}\d{{2}}(?:{SEPARATOR}[A-Za-z0-9]){{11,30}}")
 EMIRATES_ID_PATTERN = re.compile(rf"(?<!\d)784{SEPARATOR}\d{{4}}{SEPARATOR}\d{{7}}{SEPARATOR}\d(?!\d)")

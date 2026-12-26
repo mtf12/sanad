@@ -1,10 +1,8 @@
 # Test what can be checked of the chat page without a browser: files served, page hooks and texts.
 
 import re
-
 import pytest
 from fastapi.testclient import TestClient
-
 from api.main import create_app
 from config.settings import BASE_DIR, Settings
 

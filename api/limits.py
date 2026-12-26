@@ -3,7 +3,6 @@
 import math
 import time
 from datetime import datetime, timedelta, timezone
-
 from api.auth import hash_token
 
 # The message of every limit.

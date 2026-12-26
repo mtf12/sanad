@@ -2,9 +2,7 @@
 
 import json
 import time
-
 import pytest
-
 from agent import graph, report_team
 from agent.answer import FIXED_TEXTS, answer_question
 from config.settings import Settings

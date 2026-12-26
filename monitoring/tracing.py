@@ -3,19 +3,15 @@
 import logging
 from contextlib import contextmanager
 from contextvars import ContextVar
-
 from langfuse import Langfuse
 from langfuse.span_filter import is_langfuse_span
-
 from config.settings import Settings
 from guardrails.pii_masker import mask_personal_data
 
 logger = logging.getLogger(__name__)
 
-# The Langfuse client of the program; None means monitoring is off.
-CLIENT = None
-# The observation that is open now, the parent of the next one.
-CURRENT_SPAN: ContextVar = ContextVar("current_span", default=None)
+CLIENT = None  # Langfuse client, None: monitoring off
+CURRENT_SPAN: ContextVar = ContextVar("current_span", default=None)  # parent of the next one
 
 
 # Create the client once when both keys are set; without them nothing is created.

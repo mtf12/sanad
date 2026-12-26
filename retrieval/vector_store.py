@@ -3,15 +3,12 @@
 import uuid
 from datetime import date
 from pathlib import Path
-
 from qdrant_client import QdrantClient, models
 
-# The name of the meaning vector of every point.
-DENSE_VECTOR = "dense"
-# The name of the word vector of every point.
-BM25_VECTOR = "bm25"
-# The extra candidates asked for, to replace the repealed ones that are dropped.
-REPEALED_EXTRA = 30
+DENSE_VECTOR = "dense"  # meaning vector
+BM25_VECTOR = "bm25"  # word vector
+
+REPEALED_EXTRA = 30  # extra candidates, to replace dropped repealed ones
 
 
 # Open the vector store saved on disk.

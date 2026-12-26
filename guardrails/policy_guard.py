@@ -2,7 +2,6 @@
 
 import re
 from fractions import Fraction
-
 from retrieval.bm25_search import normalize_text
 from retrieval.direct_lookup import (ARABIC_ARTICLE_PATTERN, ENGLISH_ARTICLE_PATTERN, LAW_NUMBER_PATTERNS,
                                      parse_article_number)

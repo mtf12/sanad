@@ -1,7 +1,6 @@
 # A quick test that the project setup works.
 
 from pathlib import Path
-
 from config.logging import setup_logging
 from config.settings import BASE_DIR, get_settings
 

@@ -4,17 +4,13 @@ import hashlib
 import hmac
 import logging
 import secrets
-
 from fastapi import Request, Response
-
 from config.settings import Settings
 
-# The name of the session cookie.
-COOKIE_NAME = "sanad_session"
-# How long the browser keeps the session, in seconds (30 days).
-COOKIE_SECONDS = 30 * 24 * 3600
-
 logger = logging.getLogger(__name__)
+
+COOKIE_NAME = "sanad_session"  # the session cookie
+COOKIE_SECONDS = 30 * 24 * 3600  # 30 days, how long the browser keeps it
 
 
 # Hash the session token, the only form of it that is stored.

@@ -6,9 +6,7 @@ import time
 from collections.abc import Callable
 from contextlib import contextmanager
 from datetime import date
-
 from pydantic import ValidationError
-
 from agent.understand import NOT_MENTIONED, detect_language
 from config.logging import setup_logging
 from config.settings import Settings, get_settings

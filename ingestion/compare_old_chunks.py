@@ -4,20 +4,21 @@ import json
 import re
 from collections import Counter
 from pathlib import Path
-
 from config.settings import BASE_DIR, get_settings
 
-# The questions of the retrieval evaluation, with the chunks and articles they expect.
+# Retrieval questions with their expected chunks and articles.
 QUESTIONS_PATH = BASE_DIR / "eval" / "datasets" / "retrieval_questions.jsonl"
-# A share of common words below this says the two ids do not hold the same text.
-SAME_TEXT_RATIO = 0.5
+
+SAME_TEXT_RATIO = 0.5  # fewer common words: not the same text
+
 DIACRITICS_PATTERN = re.compile(r"[\u064b-\u065f\u0670ـ]")
-# The number or letter that only counts a list item at the start of a line.
+# Number or letter of a list item.
 LIST_MARKER_PATTERN = re.compile(r"^\s*(?:\d{1,2}|[أ-ي])\s*[\.\-)]", re.MULTILINE)
 NUMBER_PATTERN = re.compile(r"\d+(?:\.\d+)?")
 THOUSANDS_PATTERN = re.compile(r"(?<=\d),(?=\d{3})")
 ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩أإآى", "0123456789اااي")
-# The words that carry a number, an amount, a duration or a negation.
+
+# Words that carry a number, amount, duration or negation.
 MEANING_WORDS = set("""واحد واحدة احد احدي اثنين اثنان اثنتين اثنتان ثلاث ثلاثة اربع اربعة خمس خمسة ست ستة سبع سبعة
 ثمان ثماني ثمانية تسع تسعة عشر عشرة عشرون عشرين ثلاثون ثلاثين اربعون اربعين خمسون خمسين ستون ستين سبعون سبعين
 ثمانون ثمانين تسعون تسعين مئة مائة مئتي مائتي الف الفا الاف مليون ملايين نصف ثلث ربع ضعف ضعفي

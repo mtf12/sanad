@@ -4,25 +4,18 @@ import hashlib
 import re
 from collections import Counter
 from datetime import date
-
 from qdrant_client import QdrantClient, models
-
 from retrieval.vector_store import BM25_VECTOR, find_nearest_chunks
 
-# How fast a repeated word stops adding weight.
-K1 = 1.2
-# How much a long chunk is penalised.
-B = 0.75
+K1 = 1.2  # how fast a repeated word stops adding weight
+B = 0.75  # how much a long chunk is penalised
+MIN_WORD_LENGTH = 3  # letters left after removing a prefix
+
 # Diacritics and tatweel, removed from the word-search copy.
 MARKS_PATTERN = re.compile("[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]")
-# The letter forms and Arabic digits written one way.
-CHARACTER_MAP = str.maketrans("أإآىة٠١٢٣٤٥٦٧٨٩", "اااي" + "ه0123456789")
-# The attached prefixes, the longer ones first.
-PREFIXES = ["وال", "بال", "فال", "كال", "ال", "لل"]
-# The fewest letters that must remain after removing a prefix.
-MIN_WORD_LENGTH = 3
-# A word is a run of letters and digits.
-WORD_PATTERN = re.compile(r"[^\W_]+")
+CHARACTER_MAP = str.maketrans("أإآىة٠١٢٣٤٥٦٧٨٩", "اااي" + "ه0123456789")  # one form each
+PREFIXES = ["وال", "بال", "فال", "كال", "ال", "لل"]  # longer ones first
+WORD_PATTERN = re.compile(r"[^\W_]+")  # a run of letters and digits
 
 
 # Remove marks and write similar letters and digits one way.

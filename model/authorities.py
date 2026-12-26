@@ -2,8 +2,7 @@
 
 from retrieval.bm25_search import tokenize
 
-# The day every link below was opened.
-CHECKED_DATE = "2026-12-26"
+CHECKED_DATE = "2026-12-26"  # the day every link below was opened
 AUTHORITIES = [
     {
         "name_ar": "الهيئة الاتحادية للموارد البشرية الحكومية",

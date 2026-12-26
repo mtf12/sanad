@@ -2,9 +2,7 @@
 
 import logging
 from datetime import date
-
 from pydantic import BaseModel, ValidationError
-
 from agent.answer import (look_up_first, name_failure, reply_fallback, reply_not_found, run_stage,
                           write_checked_answer)
 from agent.state import AnswerState

@@ -1,7 +1,6 @@
 # Test the input guard: masking personal data and refusing bad questions.
 
 import pytest
-
 from guardrails.pii_masker import mask_personal_data
 from guardrails.policy_guard import check_answer
 from guardrails.prompt_defense import find_refusal_reason

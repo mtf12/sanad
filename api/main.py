@@ -5,11 +5,9 @@ import logging
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
-
 from fastapi import FastAPI
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
-
 from agent.answer import load_library as load_search_library, load_llm_client
 from api.ask import router as ask_router
 from api.auth import load_ip_salt
@@ -20,10 +18,9 @@ from database import connection, memory_store
 from ingestion.site_reader import build_short_name
 from monitoring.tracing import start_tracing
 
-# Folder of the style, script, font and picture files of the website.
-ASSETS_DIR = BASE_DIR / "ui" / "assets"
-
 logger = logging.getLogger(__name__)
+
+ASSETS_DIR = BASE_DIR / "ui" / "assets"  # style, script, font and picture files
 
 
 # Keep the fields of one clean law that the library list shows.

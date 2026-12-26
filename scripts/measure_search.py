@@ -5,7 +5,6 @@ import resource
 import sys
 import time
 from datetime import date
-
 from config.settings import BASE_DIR, Settings, get_settings
 from retrieval.bm25_search import build_query_vector
 from retrieval.embedding import embed_texts, load_embedding_model
@@ -13,8 +12,8 @@ from retrieval.vector_store import BM25_VECTOR, find_nearest_chunks, open_vector
 
 QUESTIONS_PATH = BASE_DIR / "eval" / "datasets" / "retrieval_questions.jsonl"
 RESULTS_PATH = BASE_DIR / "eval" / "results" / "search_time.json"
-# The questions taken from the start of the file, the times they are asked and the results asked from every search.
-QUESTION_COUNT, ROUNDS, RESULT_COUNT = 20, 2, 30
+
+QUESTION_COUNT, ROUNDS, RESULT_COUNT = 20, 2, 30  # first questions, times asked, results per search
 
 
 # Read the first questions of the evaluation file.

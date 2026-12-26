@@ -4,11 +4,9 @@ import json
 import logging
 import time
 from datetime import date
-
 import pytest
 from google.genai._interactions_errors import APITimeoutError
 from qdrant_client import QdrantClient
-
 from agent.answer import FIXED_TEXTS, answer_question, print_answer
 from agent.understand import has_follow_up_sign
 from config.settings import Settings

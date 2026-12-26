@@ -2,9 +2,7 @@
 
 import json
 from types import SimpleNamespace
-
 import pytest
-
 from config.settings import Settings
 from eval import run_answer_eval
 from tests.test_answer import ARTICLE_ID, FakeLibrary, understood, written
