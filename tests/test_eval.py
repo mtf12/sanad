@@ -4,6 +4,8 @@ import json
 
 import pytest
 
+from config.settings import Settings
+from eval import run_eval
 from eval.metrics import calculate_hit_rate, calculate_mrr, find_correct_rank
 from eval.run_eval import load_questions, summarize_results, update_results_table
 
@@ -68,6 +70,15 @@ def test_unanswerable_questions_are_not_counted():
     assert summary["total"]["mrr"] == 1.0
 
 
+# Only the questions of type repealed are searched with the repealed articles.
+def test_repealed_questions_include_repealed_articles(monkeypatch):
+    asked = []
+    monkeypatch.setattr(run_eval, "search_laws", lambda *args, **options: asked.append(options) or [])
+    for question_type in ["repealed", "formal"]:
+        run_eval.run_question(make_question(question_type=question_type), None, None, Settings())
+    assert [options["include_repealed"] for options in asked] == [True, False]
+
+
 # A missing questions file gives a clear error.
 def test_load_questions_missing_file(tmp_path):
     with pytest.raises(FileNotFoundError, match="Questions file not found"):
@@ -96,3 +107,13 @@ def test_update_results_table(tmp_path):
     update_results_table(path, "dense", "| dense | new |")
     lines = path.read_text(encoding="utf-8").splitlines()
     assert lines == first_lines[:-1] + ["| dense | new |", "| hybrid | one |"]
+
+
+# A run whose answers are all saved loads no model, and another setup is rejected.
+def test_saved_answers_are_reused_only_with_the_same_setup(tmp_path):
+    path = tmp_path / "run.partial.jsonl"
+    saved = {"setup": run_eval.describe_setup(Settings()), "record": make_question("q1")}
+    path.write_text(json.dumps(saved), encoding="utf-8")
+    assert run_eval.answer_questions([make_question("q1")], path, None, Settings(), None) == [saved]
+    with pytest.raises(ValueError, match="another setup"):
+        run_eval.answer_questions([make_question("q1")], path, None, Settings(rerank_top_n=3), None)

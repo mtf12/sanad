@@ -26,6 +26,7 @@ class Settings(BaseSettings):  # يعرّف كلاس (Settings) وارثاً م�
     extracted_data_dir: Path = BASE_DIR / "data" / "processed" / "extracted"  # يحدد مسار حفظ النصوص المستخرجة من ملفات (PDF)
 
     embedding_model_path: Path = BASE_DIR.parent / "shared-models" / "bge-m3"  # يحدد مسار فولدر موديل الـ (embedding) المشترك جنب المشروع (قراءة بس)
+    reranker_model_path: Path = BASE_DIR.parent / "shared-models" / "bge-reranker-v2-m3"  # يحدد مسار فولدر موديل الـ (reranker) المشترك (قراءة بس)
     site_laws_dir: Path = BASE_DIR / "data" / "site_laws"  # يحدد مسار صفحات القوانين المحفوظة من الموقع
     laws_data_dir: Path = BASE_DIR / "data" / "processed" / "laws"  # يحدد مسار ملف نضيف لكل قانون
     stopped_laws_path: Path = BASE_DIR / "data" / "processed" / "stopped_laws.json"  # يحدد مسار تقرير القوانين اللي وقفت
@@ -42,6 +43,16 @@ class Settings(BaseSettings):  # يعرّف كلاس (Settings) وارثاً م�
     embedding_batch_size: int = 4  # يحدد عدد النصوص اللي بتتحول لـ (vectors) في المرة الواحدة
     embedding_half_precision: bool = True  # يحدد دقة الموديل (fp16) للفهرس والأسئلة (اتقاس بـ scripts/compare_precision.py)
     search_top_k: int = 5  # يحدد عدد النتايج اللي البحث بيرجعها
+    search_candidates: int = 30  # يحدد عدد الأجزاء اللي البحث بالمعنى بيجيبها قبل تجميعها في مواد
+    use_meaning_search: bool = True  # يشغّل البحث بالمعنى
+    use_word_search: bool = True  # يشغّل البحث بالكلمة (BM25) ويتدمج مع المعنى
+    rrf_k: int = 60  # يحدد الثابت (k) في دمج الترتيبين (RRF)
+    rerank_top_n: int = 10  # يحدد عدد المواد اللي الـ (reranker) بيعيد ترتيبها، وصفر يعني مقفول
+    reranker_half_precision: bool = True  # يحدد دقة الـ (reranker) (fp16)
+    reranker_max_length: int = 640  # يحدد أقصى طول بالـ (tokens) للسؤال والجزء مع بعض
+    reranker_batch_size: int = 4  # يحدد عدد الأزواج اللي الـ (reranker) بيقيّمها في المرة الواحدة
+    use_direct_lookup: bool = True  # يشغّل الوصول المباشر للمادة برقمها واسم القانون
+    largest_article_tokens: int = 1500  # المادة اللي أكبر من كده بالـ (tokens) ما بتتبعتش للكاتب كلها
 
 
 # دالة تنشئ وترجع نسخة جاهزة من إعدادات المشروع (Settings)

@@ -2,8 +2,10 @@
 
 import argparse
 import json
+import resource
 import statistics
 import subprocess
+import sys
 import time
 from datetime import date
 from pathlib import Path
@@ -11,7 +13,7 @@ from pathlib import Path
 from config.settings import BASE_DIR, Settings, get_settings
 from eval.metrics import calculate_hit_rate, calculate_mrr, find_correct_rank
 from retrieval.embedding import load_embedding_model
-from retrieval.search import search_laws
+from retrieval.search import load_search_reranker, search_laws
 from retrieval.vector_store import open_vector_store
 
 # The number of results asked for every question.
@@ -24,17 +26,22 @@ QUESTIONS_PATH = BASE_DIR / "eval" / "datasets" / "retrieval_questions.jsonl"
 RESULTS_PATH = BASE_DIR / "eval" / "RESULTS.md"
 # The folder of the detailed result files.
 RESULTS_DIR = BASE_DIR / "eval" / "results"
+# Which searches each value of --search turns on (meaning, words).
+SEARCH_MODES = {"meaning": (True, False), "words": (False, True), "hybrid": (True, True)}
 # The question types that have no answer in the laws.
 NO_ANSWER_TYPES = ["near_no_answer", "out_of_scope"]
 # The fixed text above the comparison table.
 RESULTS_HEADER = """# Retrieval results
 
-- 40 questions have an answer in the laws, so one question is 2.5%.
-- The answers were checked against the text of the laws, not reviewed by a lawyer.
+- The line `dense` is history: 60 questions (40 with an answer), 37 laws, results are chunks.
+- The newer lines: 130 questions (110 with an answer, so one question is 0.9%), 810 laws, results grouped by article.
+- Repealed articles are left out of the search, except for the questions of type `repealed`.
+- The answers were checked against the text of the laws, not by a lawyer.
 - A commit ending in `-dirty` means the run had changes that were not committed yet.
+- Peak memory is the peak RSS of the whole run; the measured memory footprint with both models is about 7.2 GB.
 
-| Name | Date | Commit | Hit@1 | Hit@3 | Hit@5 | Hit@10 | MRR | Avg time |
-|---|---|---|---|---|---|---|---|---|
+| Name | Date | Commit | Hit@1 | Hit@3 | Hit@5 | Hit@10 | MRR | Avg time | Peak memory |
+|---|---|---|---|---|---|---|---|---|---|
 """
 
 
@@ -71,19 +78,59 @@ def load_questions(path: Path, article_ids: set[str], chunk_ids: set[str]) -> li
 
 
 # Search one question, time the search and find the rank of the first correct result.
-def run_question(question: dict, model, client, settings: Settings) -> dict:
+def run_question(question: dict, model, client, settings: Settings, reranker=None) -> dict:
     start_time = time.perf_counter()
-    results = search_laws(question["question"], model, client, settings, top_k=EVAL_TOP_K)
+    results = search_laws(question["question"], model, client, settings, top_k=EVAL_TOP_K,
+                          include_repealed=question["type"] == "repealed", reranker=reranker)
     search_seconds = time.perf_counter() - start_time
     kept_results = [{field: result[field] for field in ["chunk_id", "article_id", "score"]} for result in results]
     return {**question, "rank": find_correct_rank(results, question), "search_seconds": search_seconds,
             "results": kept_results}
 
 
-# Run all questions, after one uncounted search because the first model call is slower.
-def run_questions(questions: list[dict], model, client, settings: Settings) -> list[dict]:
-    search_laws(questions[0]["question"], model, client, settings, top_k=EVAL_TOP_K)
-    return [run_question(question, model, client, settings) for question in questions]
+# Describe the parts of the search that are on, so saved answers of another setup are not mixed in.
+def describe_setup(settings: Settings) -> dict:
+    return {"meaning": settings.use_meaning_search, "words": settings.use_word_search,
+            "search_candidates": settings.search_candidates, "rrf_k": settings.rrf_k,
+            "rerank_top_n": settings.rerank_top_n,
+            "reranker_fp16": settings.reranker_half_precision if settings.rerank_top_n else None,
+            "reranker_max_length": settings.reranker_max_length if settings.rerank_top_n else None,
+            "direct_lookup": settings.use_direct_lookup}
+
+
+# Read the answers saved by an earlier part of the same run.
+def load_saved_answers(path: Path, setup: dict) -> list[dict]:
+    if not path.is_file():
+        return []
+    saved = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    if any(answer["setup"] != setup for answer in saved):
+        raise ValueError(f"{path} was made with another setup. Delete it or use another name.")
+    return saved
+
+
+# Answer the remaining questions and save each one at once, stopping when the minutes are over.
+def answer_questions(questions: list[dict], path: Path, client, settings: Settings,
+                     minutes: float | None) -> list[dict]:
+    start_time = time.monotonic()
+    setup = describe_setup(settings)
+    saved = load_saved_answers(path, setup)
+    done_ids = {answer["record"]["id"] for answer in saved}
+    remaining = [question for question in questions if question["id"] not in done_ids]
+    if not remaining:
+        return saved
+    model = load_embedding_model(settings.embedding_model_path, settings.embedding_half_precision)
+    reranker = load_search_reranker(settings)
+    search_laws(remaining[0]["question"], model, client, settings, top_k=EVAL_TOP_K, reranker=reranker)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as answers_file:
+        for question in remaining:
+            if minutes is not None and time.monotonic() - start_time >= minutes * 60:
+                break
+            record = run_question(question, model, client, settings, reranker)
+            saved.append({"setup": setup, "peak_memory_mb": read_peak_memory_mb(), "record": record})
+            answers_file.write(json.dumps(saved[-1], ensure_ascii=False) + "\n")
+            answers_file.flush()
+    return saved
 
 
 # Calculate the hit rates and MRR of a group of records.
@@ -126,6 +173,12 @@ def read_commit() -> str:
     return output.stdout.strip()
 
 
+# Read the highest memory this process has used; macOS reports bytes and Linux kilobytes.
+def read_peak_memory_mb() -> float:
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (1 if sys.platform == "darwin" else 1024)
+    return peak / 1024 ** 2
+
+
 # Save the full report as a json file.
 def save_details(path: Path, report: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -137,7 +190,7 @@ def build_results_row(report: dict) -> str:
     total = report["summary"]["total"]
     hit_cells = [f"{total[f'hit@{k}']:.1%}" for k in HIT_LEVELS]
     cells = [report["name"], report["date"], report["commit"], *hit_cells,
-             f"{total['mrr']:.3f}", f"{report['average_seconds']:.3f} s"]
+             f"{total['mrr']:.3f}", f"{report['average_seconds']:.3f} s", f"{report['peak_memory_mb']:,.0f} MB"]
     return f"| {' | '.join(cells)} |"
 
 
@@ -164,29 +217,62 @@ def print_summary(report: dict) -> None:
         values = " | ".join(f"{key} {scores[key]:.4f}" for key in ["lowest", "median", "highest"] if key in scores)
         print(f"{group_name} ({scores['count']}): {values}")
     print(f"average search time: {report['average_seconds']:.3f} seconds")
+    print(f"peak memory: {report['peak_memory_mb']:,.0f} MB")
 
 
-# Check the questions, run them all and save the results under the given name.
-def run_evaluation(name: str, settings: Settings) -> None:
+# Check the questions, run them (in parts if asked) and save the results under the given name.
+def run_evaluation(name: str, settings: Settings, minutes: float | None = None) -> None:
     client = open_vector_store(settings.index_dir)
     if not client.collection_exists(settings.collection_name):
         client.close()
         raise RuntimeError("No index found. Run first: python -m scripts.build_index")
     article_ids, chunk_ids = load_index_ids(client, settings.collection_name)
     questions = load_questions(QUESTIONS_PATH, article_ids, chunk_ids)
-    model = load_embedding_model(settings.embedding_model_path, settings.embedding_half_precision)
-    records = run_questions(questions, model, client, settings)
+    answers_path = RESULTS_DIR / f"{name}.partial.jsonl"
+    answers = answer_questions(questions, answers_path, client, settings, minutes)
     client.close()
+    if len(answers) < len(questions):
+        print(f"{len(answers)} of {len(questions)} answered. Run the same command again to continue.")
+        return
+    records = [answer["record"] for answer in answers]
     report = {"name": name, "date": date.today().isoformat(), "commit": read_commit(),
+              "setup": describe_setup(settings),
               "average_seconds": statistics.mean(record["search_seconds"] for record in records),
+              "peak_memory_mb": max(answer["peak_memory_mb"] for answer in answers),
               "summary": summarize_results(records), "first_scores": summarize_first_scores(records),
               "questions": records}
     save_details(RESULTS_DIR / f"{name}.json", report)
     update_results_table(RESULTS_PATH, name, build_results_row(report))
+    answers_path.unlink()
     print_summary(report)
 
 
-if __name__ == "__main__":
+# Change the search settings by the command options that were given.
+def apply_options(settings: Settings, options: argparse.Namespace) -> Settings:
+    changes = {}
+    if options.search:
+        changes["use_meaning_search"], changes["use_word_search"] = SEARCH_MODES[options.search]
+    if options.rerank is not None:
+        changes["rerank_top_n"] = options.rerank
+    if options.reranker_precision:
+        changes["reranker_half_precision"] = options.reranker_precision == "fp16"
+    if options.no_direct_lookup:
+        changes["use_direct_lookup"] = False
+    return settings.model_copy(update=changes)
+
+
+# Read the command options.
+def parse_options() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Evaluate the law search on the retrieval questions.")
     parser.add_argument("--name", required=True, help="name of this setup, used for the result file and row")
-    run_evaluation(parser.parse_args().name, get_settings())
+    parser.add_argument("--search", choices=list(SEARCH_MODES), help="searches to use (default: from settings)")
+    parser.add_argument("--rerank", type=int, help="articles to rerank, 0 = off (default: from settings)")
+    parser.add_argument("--reranker-precision", choices=["fp16", "full"], help="default: from settings")
+    parser.add_argument("--no-direct-lookup", action="store_true", help="turn the direct article lookup off")
+    parser.add_argument("--minutes", type=float, help="stop after this time; the same command continues")
+    return parser.parse_args()
+
+
+if __name__ == "__main__":
+    options = parse_options()
+    run_evaluation(options.name, apply_options(get_settings(), options), options.minutes)

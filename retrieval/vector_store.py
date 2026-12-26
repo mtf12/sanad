@@ -1,6 +1,7 @@
 # Save the chunk vectors in a local Qdrant store and find the nearest chunks.
 
 import uuid
+from datetime import date
 from pathlib import Path
 
 from qdrant_client import QdrantClient, models
@@ -9,6 +10,8 @@ from qdrant_client import QdrantClient, models
 DENSE_VECTOR = "dense"
 # The name of the word vector of every point.
 BM25_VECTOR = "bm25"
+# The extra candidates asked for, to replace the repealed ones that are dropped.
+REPEALED_EXTRA = 30
 
 
 # Open the vector store saved on disk.
@@ -56,6 +59,14 @@ def load_saved_payloads(client: QdrantClient, collection_name: str) -> dict[str,
     return {point.id: point.payload for point in points}
 
 
+# Read the saved fields of the chunks with these ids, in the same order.
+def load_chunks_by_id(client: QdrantClient, collection_name: str, chunk_ids: list[str]) -> list[dict]:
+    point_ids = [build_point_id(chunk_id) for chunk_id in chunk_ids]
+    points = client.retrieve(collection_name, ids=point_ids) if point_ids else []
+    payloads = {point.payload["chunk_id"]: point.payload for point in points}
+    return [payloads[chunk_id] for chunk_id in chunk_ids]
+
+
 # Replace the fields and the word vector of a saved chunk, keeping its meaning vector.
 def update_saved_chunk(client: QdrantClient, collection_name: str, chunk: dict,
                        word_vector: models.SparseVector) -> None:
@@ -70,7 +81,21 @@ def delete_points(client: QdrantClient, collection_name: str, point_ids: list[st
         client.delete(collection_name, points_selector=point_ids)
 
 
-# Find the chunks whose meaning vector is nearest to the query vector.
-def find_nearest_chunks(client: QdrantClient, collection_name: str, query_vector: list[float], top_k: int) -> list[dict]:
-    response = client.query_points(collection_name, query=query_vector, using=DENSE_VECTOR, limit=top_k)
-    return [{**point.payload, "score": point.score} for point in response.points]
+# Tell if an article is repealed by its own text or on a date that has passed.
+def is_repealed(chunk: dict, today: date) -> bool:
+    repealed_date = chunk["repealed_date"]
+    return chunk["legal_status"] == "repealed" or bool(repealed_date) and repealed_date <= today.isoformat()
+
+
+# Find the chunks nearest to the query vector; with a date, leave out the articles repealed by then.
+def find_nearest_chunks(client: QdrantClient, collection_name: str,
+                        query_vector: list[float] | models.SparseVector, top_k: int, using: str = DENSE_VECTOR,
+                        today: date | None = None) -> list[dict]:
+    limit = top_k if today is None else top_k + REPEALED_EXTRA
+    while True:
+        points = client.query_points(collection_name, query=query_vector, using=using, limit=limit).points
+        chunks = [{**point.payload, "score": point.score} for point in points
+                  if today is None or not is_repealed(point.payload, today)]
+        if len(chunks) >= top_k or len(points) < limit:
+            return chunks[:top_k]
+        limit *= 2

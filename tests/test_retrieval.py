@@ -1,6 +1,7 @@
 # Test the vector store, the index checks and the search without the real model.
 
 import json
+from datetime import date
 from functools import partial
 from types import SimpleNamespace
 
@@ -8,9 +9,12 @@ import pytest
 from qdrant_client import QdrantClient, models
 
 from config.settings import Settings
+from model import context_builder
 from retrieval import search
-from retrieval.bm25_search import build_query_vector, build_token_id, normalize_text, tokenize
+from retrieval.bm25_search import build_query_vector, build_token_id, normalize_text, search_by_words, tokenize
+from retrieval.direct_lookup import look_up_articles, parse_question
 from retrieval.embedding import embed_texts, load_embedding_model
+from retrieval.hybrid_rerank import merge_by_rank, rerank_articles
 from retrieval.vector_store import (BM25_VECTOR, DENSE_VECTOR, build_point_id, create_collection, find_nearest_chunks,
                                     open_vector_store, save_chunks_to_store)
 from scripts import build_index
@@ -180,12 +184,18 @@ def test_check_vectors_catches_bad_vectors(vectors):
         check_vectors(vectors, 2, 3)
 
 
+# Build settings for the meaning search alone, with the word search and the reranker off unless asked.
+def make_search_settings(**changes) -> Settings:
+    return Settings(**{"collection_name": COLLECTION, "use_meaning_search": True, "use_word_search": False,
+                       "rerank_top_n": 0, **changes})
+
+
 # The search returns the listed fields of the nearest chunk.
 def test_search_laws_returns_result_fields(monkeypatch):
     client = QdrantClient(":memory:")
     fill_collection(client, [make_chunk("near"), make_chunk("far")], [[1, 0, 0], [0, 1, 0]])
     monkeypatch.setattr(search, "embed_texts", lambda model, texts, batch_size: [[1, 0, 0]])
-    settings = Settings(collection_name=COLLECTION, search_top_k=1)
+    settings = make_search_settings(search_top_k=1)
     results = search.search_laws("سؤال", None, client, settings)
     assert [result["chunk_id"] for result in results] == ["near"]
     assert list(results[0]) == ["chunk_id", "article_id", "law_name", "category", "article_number", "article_title",
@@ -198,9 +208,47 @@ def test_search_laws_uses_given_top_k(monkeypatch):
     client = QdrantClient(":memory:")
     fill_collection(client, [make_chunk("near"), make_chunk("far")], [[1, 0, 0], [0, 1, 0]])
     monkeypatch.setattr(search, "embed_texts", lambda model, texts, batch_size: [[1, 0, 0]])
-    settings = Settings(collection_name=COLLECTION, search_top_k=1)
+    settings = make_search_settings(search_top_k=1)
     results = search.search_laws("سؤال", None, client, settings, top_k=2)
     assert [result["chunk_id"] for result in results] == ["near", "far"]
+
+
+# Search a filled in-memory collection with a fake question vector.
+def search_fake_collection(monkeypatch, chunks: list[dict], vectors: list[list[float]], settings: Settings,
+                           **options) -> list[str]:
+    client = QdrantClient(":memory:")
+    fill_collection(client, chunks, vectors)
+    monkeypatch.setattr(search, "embed_texts", lambda model, texts, batch_size: [[1, 0, 0]])
+    return [result["chunk_id"] for result in search.search_laws("سؤال", None, client, settings, **options)]
+
+
+# Chunks of one article become one result that keeps the best chunk.
+def test_search_laws_groups_chunks_by_article(monkeypatch):
+    chunks = [{**make_chunk("a-p01"), "article_id": "a"}, {**make_chunk("a-p02"), "article_id": "a"},
+              make_chunk("b")]
+    found = search_fake_collection(monkeypatch, chunks, [[0.8, 0.6, 0], [1, 0, 0], [0, 1, 0]],
+                                   make_search_settings())
+    assert found == ["a-p02", "b"]
+
+
+# Repealed articles stay out unless asked for, and a repeal date in the future does not count.
+def test_search_laws_leaves_out_repealed_articles(monkeypatch):
+    chunks = [make_chunk("by-text", legal_status="repealed"), {**make_chunk("by-date"), "repealed_date": "2000-01-01"},
+              {**make_chunk("later"), "repealed_date": "2999-01-01"}]
+    vectors = [[1, 0, 0], [0.8, 0.6, 0], [0, 1, 0]]
+    settings = make_search_settings()
+    assert search_fake_collection(monkeypatch, chunks, vectors, settings) == ["later"]
+    assert search_fake_collection(monkeypatch, chunks, vectors, settings,
+                                  include_repealed=True) == ["by-text", "by-date", "later"]
+
+
+# The search takes 30 candidates before grouping them.
+def test_search_laws_takes_30_candidates(monkeypatch):
+    asked = []
+    monkeypatch.setattr(search, "embed_texts", lambda model, texts, batch_size: [[1, 0, 0]])
+    monkeypatch.setattr(search, "find_nearest_chunks", lambda *args: asked.append(args[3]) or [])
+    search.search_laws("سؤال", None, None, make_search_settings())
+    assert asked == [30]
 
 
 # An empty question is rejected before anything else.
@@ -232,3 +280,216 @@ def test_missing_folders_give_clear_errors(tmp_path):
         load_chunks(tmp_path / "chunks")
     with pytest.raises(FileNotFoundError, match="model folder"):
         load_embedding_model(tmp_path / "model")
+
+
+# Build a chunk as a search list holds it.
+def make_hit(chunk_id: str) -> dict:
+    return {"chunk_id": chunk_id, "score": 9.0, "search_text": chunk_id}
+
+
+# A chunk found by both lists beats a chunk that is first in one list only.
+def test_merge_by_rank_adds_the_ranks_of_both_lists():
+    merged = merge_by_rank([[make_hit("a"), make_hit("b")], [make_hit("c"), make_hit("b")]], 60)
+    assert [chunk["chunk_id"] for chunk in merged] == ["b", "a", "c"]
+    assert [chunk["score"] for chunk in merged] == [2 / 62, 1 / 61, 1 / 61]
+
+
+# Chunks of one article found by the two searches become one result with the best merged chunk.
+def test_search_laws_groups_chunks_after_merge(monkeypatch):
+    chunks = [{**make_chunk("a-p01"), "article_id": "a", "search_text": "اجازه"},
+              {**make_chunk("a-p02"), "article_id": "a", "search_text": "راتب"}, make_chunk("b")]
+    found = search_fake_collection(monkeypatch, chunks, [[1, 0, 0], [0.8, 0.6, 0], [0, 1, 0]],
+                                   make_search_settings(use_word_search=True))
+    assert found == ["a-p01", "b"]
+
+
+# Give the later pairs the higher scores.
+def fake_predict(pairs: list[tuple], **options) -> list[float]:
+    return list(range(len(pairs)))
+
+
+# Only the first N articles are reordered, and N = 0 leaves the order.
+@pytest.mark.parametrize("top_n, expected", [(2, ["b", "a", "c"]), (0, ["a", "b", "c"])])
+def test_rerank_articles_reorders_the_first_n(top_n, expected):
+    reranker = SimpleNamespace(predict=fake_predict)
+    articles = [make_hit("a"), make_hit("b"), make_hit("c")]
+    ordered = rerank_articles(reranker, "سؤال", articles, top_n, 4)
+    assert [article["chunk_id"] for article in ordered] == expected
+
+
+# The word search leaves repealed articles out when given a date and keeps them without one.
+def test_search_by_words_and_repealed_articles():
+    client = QdrantClient(":memory:")
+    chunks = [make_chunk("old", legal_status="repealed"), make_chunk("new")]
+    fill_collection(client, chunks, [[1, 0, 0], [0, 1, 0]])
+    found = search_by_words(client, COLLECTION, "نص البحث", 30, date.today())
+    assert [chunk["chunk_id"] for chunk in found] == ["new"]
+    assert len(search_by_words(client, COLLECTION, "نص البحث", 30)) == 2
+
+
+# The wanted number of chunks is still reached when the repealed ones outnumber the extra candidates.
+def test_find_nearest_chunks_asks_again_after_many_repealed():
+    client = QdrantClient(":memory:")
+    chunks = [make_chunk(f"old-{number}", legal_status="repealed") for number in range(40)]
+    chunks += [make_chunk("new-1"), make_chunk("new-2")]
+    fill_collection(client, chunks, [[1, 0, 0]] * 40 + [[0, 1, 0]] * 2)
+    found = find_nearest_chunks(client, COLLECTION, [1, 0, 0], 2, today=date.today())
+    assert sorted(chunk["chunk_id"] for chunk in found) == ["new-1", "new-2"]
+
+
+# Build a chunk of an article of a law, with the law fields the lookup reads.
+def make_law_chunk(doc_id: str, short_name: str, article: str = "5", law_type: str = "قانون اتحادي",
+                   number: str = "1", year: str = "2020", law_name: str | None = None, part: int = 1,
+                   **fields) -> dict:
+    article_id = f"{doc_id}-art-{article}"
+    law_name = law_name or f"{law_type} رقم ({number}) لسنة {year} في شأن {short_name}"
+    return {**make_chunk(f"{article_id}-p{part:02d}"), "article_id": article_id, "doc_id": doc_id,
+            "short_name": short_name, "law_name": law_name, "type": law_type, "number": number, "year": year,
+            **fields}
+
+
+# Make a small library of laws, a regulation and a decision in memory.
+def make_law_library() -> QdrantClient:
+    regulation_name = "قرار مجلس الوزراء رقم (9) لسنة 2021 بشأن اللائحة التنفيذية للقانون رقم (1) لسنة 2020"
+    chunks = [
+        make_law_chunk("work", "تنظيم علاقات العمل"),
+        make_law_chunk("work", "تنظيم علاقات العمل", article="14-bis"),
+        make_law_chunk("work-rules", "اللائحة التنفيذية لتنظيم علاقات العمل", law_type="قرار مجلس الوزراء",
+                       number="9", year="2021", law_name=regulation_name),
+        make_law_chunk("volunteer", "العمل التطوعي", number="13", year="2018"),
+        make_law_chunk("traffic", "تنظيم السير والمرور", number="14", year="2024"),
+        make_law_chunk("fees", "رسوم المرور", law_type="قرار مجلس الوزراء", number="7"),
+        make_law_chunk("civil", "المعاملات المدنية", number="2"),
+        make_law_chunk("civil-proof", "الإثبات في المعاملات المدنية", number="3"),
+        make_law_chunk("old", "الاتصالات", number="4", repealed_date="2000-01-01"),
+    ]
+    client = QdrantClient(":memory:")
+    fill_collection(client, chunks, [[1, 0, 0]] * len(chunks))
+    return client
+
+
+# Get the article ids the direct lookup gives for a question.
+def look_up_ids(question: str) -> list[str]:
+    return [article["article_id"] for article in look_up_articles(question, make_law_library(), COLLECTION, [])]
+
+
+# A law is found by number and year, or by its name, then its regulation comes after it.
+@pytest.mark.parametrize("question, expected", [
+    ("المادة ٥ من القانون رقم (1) لسنة 2020", ["work-art-5"]),
+    ("What does Article 5 of Federal Law No. 14 of 2024 say?", ["traffic-art-5"]),
+    ("المادة 5 من قانون العمل", ["work-art-5", "work-rules-art-5"]),
+    ("المادة الخامسة من قانون العمل الاتحادي بتقول إيه؟", ["work-art-5", "work-rules-art-5"]),
+    ("المادة 5 من اللائحة التنفيذية لقانون العمل", ["work-rules-art-5"]),
+    ("المادة 14 مكرراً من قانون العمل", ["work-art-14-bis"]),
+    ("المادة 5 من قانون المرور", ["traffic-art-5"]),
+])
+def test_direct_lookup_finds_the_article(question, expected):
+    assert look_up_ids(question) == expected
+
+
+# Without one clear law or an article number, the lookup gives nothing.
+@pytest.mark.parametrize("question", [
+    "المادة 5 من قانون المعاملات", "المادة 5 من القانون", "ما هو قانون العمل؟",
+    "المادة 5 من القانون رقم 99 لسنة 1999", "المادة 99 من قانون العمل",
+])
+def test_direct_lookup_gives_nothing(question):
+    assert look_up_ids(question) == []
+
+
+# A repealed article is returned by the lookup and marked as repealed.
+def test_direct_lookup_marks_repealed_articles():
+    articles = look_up_articles("المادة 5 من قانون الاتصالات", make_law_library(), COLLECTION, [])
+    assert [(article["article_id"], article["legal_status"]) for article in articles] == [("old-art-5", "repealed")]
+
+
+# The asked article comes first and is not repeated by the normal search.
+def test_search_laws_puts_the_asked_article_first(monkeypatch):
+    client = make_law_library()
+    monkeypatch.setattr(search, "embed_texts", lambda *args: [[1, 0, 0]])
+    results = search.search_laws("المادة 5 من قانون المرور", None, client, make_search_settings(), top_k=20)
+    ids = [result["article_id"] for result in results]
+    assert ids[0] == "traffic-art-5"
+    assert len(ids) == len(set(ids)) > 1
+
+
+# A very long article gives the found chunk with its neighbours, in part order.
+@pytest.mark.parametrize("limit, found, expected", [
+    (100, 3, "1\n2\n3\n4"), (2, 3, "2\n3\n4"), (2, 1, "1\n2"), (2, 4, "3\n4")])
+def test_add_article_texts_cuts_long_articles(monkeypatch, limit, found, expected):
+    chunks = [make_law_chunk("work", "العمل", part=part, display_text=str(part)) for part in [3, 1, 4, 2]]
+    client = QdrantClient(":memory:")
+    fill_collection(client, chunks, [[1, 0, 0]] * 4)
+    monkeypatch.setattr(context_builder, "count_tokens", lambda tokenizer, text: len(text.split()))
+    result = {"article_id": "work-art-5", "chunk_id": f"work-art-5-p{found:02d}"}
+    texts = context_builder.add_article_texts([result], client, COLLECTION, None, limit)
+    assert texts[0]["article_text"] == expected
+
+
+# «مرسوم بقانون اتحادي» means the decree-law when a federal law has the same number and year.
+def test_direct_lookup_reads_the_federal_decree_law_type():
+    chunks = [make_law_chunk("law", "الأحداث", number="6", year="2022"),
+              make_law_chunk("decree", "التعاونيات", law_type="مرسوم بقانون اتحادي", number="6", year="2022")]
+    client = QdrantClient(":memory:")
+    fill_collection(client, chunks, [[1, 0, 0]] * 2)
+    question = "المادة 5 من المرسوم بقانون اتحادي رقم 6 لسنة 2022"
+    found = look_up_articles(question, client, COLLECTION, [])
+    assert [article["article_id"] for article in found] == ["decree-art-5"]
+
+
+# «الأولى بعد المائة» is article 101 and must never be read as article 1.
+@pytest.mark.parametrize("words", ["الأولى بعد المائة", "الحادية والعشرين بعد المائة"])
+def test_direct_lookup_does_not_cut_a_number_above_one_hundred(words):
+    number = parse_question(f"المادة {words} من قانون العمل")["article_number"]
+    assert number in (None, "101", "121")
+
+
+# A decision is matched by name only when the question says it is one.
+@pytest.mark.parametrize("question, expected", [
+    ("المادة 5 من قانون الشرطة", []), ("المادة 5 من قانون المدارس", []),
+    ("المادة 5 من قرار المدارس", ["schools-art-5"]), ("المادة 5 من قانون نظام الشرطة", ["police-art-5"]),
+])
+def test_direct_lookup_needs_the_word_for_a_decision(question, expected):
+    chunks = [make_law_chunk("police", "نظام الشرطة", law_type="قرار مجلس الوزراء"),
+              make_law_chunk("schools", "المدارس", law_type="قرار مجلس الوزراء", number="2")]
+    client = QdrantClient(":memory:")
+    fill_collection(client, chunks, [[1, 0, 0]] * 2)
+    assert [article["article_id"] for article in look_up_articles(question, client, COLLECTION, [])] == expected
+
+
+# «نظام» or «قرار» away from the law name does not ask for a decision.
+@pytest.mark.parametrize("question", [
+    "المادة 5 من قانون الشرطة وما هو نظام العمل فيه", "بعد قرار فصلي، ماذا تقول المادة 5 من قانون الشرطة؟",
+])
+def test_direct_lookup_ignores_a_decision_word_away_from_the_name(question):
+    chunks = [make_law_chunk("police", "نظام الشرطة", law_type="قرار مجلس الوزراء")]
+    client = QdrantClient(":memory:")
+    fill_collection(client, chunks, [[1, 0, 0]])
+    assert look_up_articles(question, client, COLLECTION, []) == []
+
+
+# A word that only looks like a name, or a popular name, gives the right law or nothing.
+@pytest.mark.parametrize("question, expected", [
+    ("المادة 5 من قانون الجنسية", []), ("المادة 5 من قانون العملة", []),
+    ("المادة 5 من قانون الأحوال الشخصية لغير المسلمين", ["civil-status-art-5"]),
+    ("المادة 5 من قانون الأحوال الشخصية", ["status-art-5"]),
+])
+def test_direct_lookup_compares_whole_names(question, expected):
+    chunks = [make_law_chunk("pay", "المساواة في الرواتب بين الجنسين"),
+              make_law_chunk("work", "تنظيم علاقات العمل", number="2"),
+              make_law_chunk("volunteer", "العمل التطوعي", number="3"),
+              make_law_chunk("status", "إصدار قانون الأحوال الشخصية", number="4"),
+              make_law_chunk("civil-status", "الأحوال الشخصية المدني", number="5")]
+    client = QdrantClient(":memory:")
+    fill_collection(client, chunks, [[1, 0, 0]] * 5)
+    assert [article["article_id"] for article in look_up_articles(question, client, COLLECTION, [])] == expected
+
+
+# With the reranker on, a missing model is an error and its scores order the results.
+def test_search_laws_with_reranker(monkeypatch):
+    settings = make_search_settings(rerank_top_n=2)
+    chunks = [make_chunk("first"), make_chunk("second")]
+    vectors = [[1, 0, 0], [0, 1, 0]]
+    with pytest.raises(ValueError, match="reranker"):
+        search_fake_collection(monkeypatch, chunks, vectors, settings)
+    reranker = SimpleNamespace(predict=fake_predict)
+    assert search_fake_collection(monkeypatch, chunks, vectors, settings, reranker=reranker) == ["second", "first"]

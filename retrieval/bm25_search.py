@@ -1,10 +1,13 @@
-# Prepare the word-search (BM25) copy of a text and turn it into sparse vectors.
+# Search by words (BM25): prepare the word copy of a text, turn it into sparse vectors and search with them.
 
 import hashlib
 import re
 from collections import Counter
+from datetime import date
 
-from qdrant_client import models
+from qdrant_client import QdrantClient, models
+
+from retrieval.vector_store import BM25_VECTOR, find_nearest_chunks
 
 # How fast a repeated word stops adding weight.
 K1 = 1.2
@@ -62,3 +65,9 @@ def build_document_vector(text: str, average_length: float) -> models.SparseVect
 def build_query_vector(question: str) -> models.SparseVector:
     token_ids = list(dict.fromkeys(build_token_id(token) for token in tokenize(question)))
     return models.SparseVector(indices=token_ids, values=[1.0] * len(token_ids))
+
+
+# Find the chunks whose words match the question best.
+def search_by_words(client: QdrantClient, collection_name: str, question: str, top_k: int,
+                    today: date | None = None) -> list[dict]:
+    return find_nearest_chunks(client, collection_name, build_query_vector(question), top_k, BM25_VECTOR, today)
