@@ -29,10 +29,16 @@ class LlmLimitError(LlmError):
     pass
 
 
-# The number of model calls made for one question.
+# The question used all the model calls it is allowed.
+class LlmCallCapError(LlmError):
+    pass
+
+
+# The number of model calls made for one question, and the most it may make.
 @dataclass
 class CallCounter:
     calls: int = 0
+    limit: int | None = None
 
 
 # Create the Gemini client with the retries of the library turned off.
@@ -88,6 +94,8 @@ def generate_json(client, settings: Settings, prompt: str, system_text: str, sch
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise LlmError("The deadline of the question passed")
+        if counter.limit is not None and counter.calls >= counter.limit:
+            raise LlmCallCapError("The question used all its model calls")
         counter.calls += 1
         try:
             result = call_model(client, model, prompt, system_text, schema, thinking_level,

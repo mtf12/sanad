@@ -67,6 +67,11 @@ class Settings(BaseSettings):  # يعرّف كلاس (Settings) وارثاً م�
     follow_up_messages: int = 3  # يحدد عدد الرسايل القديمة اللي بتتبعت مع سؤال المتابعة
     follow_up_max_words: int = 4  # السؤال اللي كلماته قد كده أو أقل يتحسب سؤال متابعة
     answer_rewrites: int = 1  # يحدد عدد مرات إعادة الكتابة بعد رفض الفحص
+    use_report_team: bool = True  # يبعت الطلب الكبير للفريق، ولو مقفول يروح للكاتب الواحد
+    big_request_call_limit: int = 9  # أقصى نداءات للموديل في الطلب الكبير، ومعاها الفهم والمحاولات التانية
+    big_request_deadline_seconds: float = 120  # يحدد أقصى وقت للطلب الكبير كله
+    research_questions_max: int = 4  # أقصى أسئلة يقسم لها الباحث الطلب
+    review_send_backs: int = 2  # أقصى مرات المراجع يرجّع المسودة للكاتب
     database_url: SecretStr = SecretStr("")  # عنوان (PostgreSQL) من (.env)، ولو فاضي المحادثات في الذاكرة وتضيع مع القفل
     load_models: bool = True  # يحمّل الفهرس والموديلات مع بداية السيرفر، وقفله لشغل الصفحات والاختبارات
     cookie_secure: bool = True  # علامة (Secure) على (cookie) الجلسة، وتتقفل بس للتجربة على (http) في (Safari)

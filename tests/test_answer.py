@@ -170,10 +170,11 @@ def test_fixed_replies(route, has_authority):
     assert bool(result["authority"]) == has_authority
 
 
-# A big request goes to the one writer, and a question about the past searches repealed articles too.
+# With the team turned off a big request goes to the one writer, and a question about the past searches repealed articles too.
 def test_big_request_and_past():
     library = FakeLibrary()
-    result = ask(FakeClient(understood(question_type="big_request", about_past=True), written()), library=library)
+    result = ask(FakeClient(understood(question_type="big_request", about_past=True), written()), library=library,
+                 use_report_team=False)
     assert (result["status"], result["route"], library.searches[0][1]) == ("answered", "big_request", True)
 
 

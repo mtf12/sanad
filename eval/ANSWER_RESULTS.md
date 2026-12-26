@@ -6,6 +6,14 @@ Run name: `first`. Made by `python -m eval.run_answer_eval`.
 
 Waiting for the key: no answer has been saved.
 
+## Big requests: the team against one writer
+
+The expected articles were checked against the law text, not by a lawyer.
+
+| Measure | Team | One writer |
+|---|---|---|
+| Requests answered | waiting for the key | waiting for the key |
+
 ## Search with the rewritten question
 
 Waiting for the key: not measured yet.

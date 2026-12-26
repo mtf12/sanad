@@ -51,7 +51,8 @@ def test_waiting_sentences_follow_the_server_stages():
                      "Putting the question in legal terms", "Reading the closest articles",
                      "Checking the numbers against the original text"):
         assert sentence in chat
-    server = (BASE_DIR / "agent" / "answer.py").read_text(encoding="utf-8")
+    server = "".join((BASE_DIR / "agent" / f"{name}.py").read_text(encoding="utf-8")
+                     for name in ("answer", "graph", "report_team"))
     stages = set(re.findall(r'run_stage\(result, "(\w+)"', server))
     assert stages == set(re.findall(r"(\w+): \d", re.search(r"STAGE_SENTENCE = \{(.*?)\}", chat).group(1)))
 

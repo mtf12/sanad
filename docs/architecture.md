@@ -13,17 +13,17 @@ When a method or a number does not work in practice, it is replaced here with th
 
 | Layer | Name | Built in step | Status |
 |---|---|---|---|
-| A | Law preparation (data ingestion) | 1 | done for 37 laws from PDF files, planned for 812 from the site |
-| B | Chunking | 1 | done for 37 laws |
-| C | Embedding and index | 1 | done for 906 chunks, meaning vectors only |
-| D | Search (retrieval) | 3 | partly done (meaning search only) |
-| E | Input guard | 4 | planned |
-| F | Question understanding and memory | 4 | planned |
-| G | Routing and the team (multi-agent) | 6 | planned |
-| H | Answer writing (generation) | 4 | planned |
-| I | Output guard | 4 | planned |
-| J | Server, website and database | 2 (law pages), 5 (chat) | planned, website design approved |
-| K | Evaluation and monitoring | 3 onwards | partly done (search evaluation) |
+| A | Law preparation (data ingestion) | 1 | done |
+| B | Chunking | 1 | done |
+| C | Embedding and index | 1 | done |
+| D | Search (retrieval) | 3 | done |
+| E | Input guard | 4 | done |
+| F | Question understanding and memory | 4 | done |
+| G | Routing and the team (multi-agent) | 6 | done |
+| H | Answer writing (generation) | 4 | done |
+| I | Output guard | 4 | done |
+| J | Server, website and database | 2 (law pages), 5 (chat) | done, website design approved |
+| K | Evaluation and monitoring | 3 onwards | partly done (search and guard evaluation) |
 | L | Deployment | 7 | planned |
 
 ### Path of one question
@@ -217,7 +217,7 @@ LangGraph draws the steps as a fixed map. The model never invents a step.
 - **Limits:** 9 model calls including understanding, 120 seconds, and 3 big requests a day for one session.
   At the limit, the last draft goes to the output guard. If the guard rejects it, there is no rewrite: the fixed sentence
   and the found articles are shown.
-- Until step 6 is built, a big request goes to the one writer.
+- Until step 6 is built, a big request goes to the one writer. (done)
 - Simple questions must give the same articles before and after LangGraph is added.
 
 ## H. Answer writing (generation)

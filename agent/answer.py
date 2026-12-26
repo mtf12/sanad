@@ -9,7 +9,7 @@ from datetime import date
 
 from pydantic import ValidationError
 
-from agent.understand import NOT_MENTIONED, detect_language, understand_question
+from agent.understand import NOT_MENTIONED, detect_language
 from config.logging import setup_logging
 from config.settings import Settings, get_settings
 from guardrails.pii_masker import mask_personal_data
@@ -19,8 +19,8 @@ from ingestion.cleaner_chunker import load_tokenizer
 from model.authorities import CHECKED_DATE, pick_authority
 from model.citations import build_article_link, build_citations
 from model.context_builder import add_article_texts, format_articles
-from model.llm_client import (CallCounter, LlmError, LlmLimitError, LlmNoKeyError, create_gemini_client,
-                              generate_json)
+from model.llm_client import (CallCounter, LlmCallCapError, LlmError, LlmLimitError, LlmNoKeyError,
+                              create_gemini_client, generate_json)
 from model.prompts import (UNDERSTAND_PROMPT_VERSION, WRITE_PROMPT_VERSION, WrittenAnswer, build_write_prompt,
                            build_write_system)
 from retrieval.direct_lookup import look_up_by_values
@@ -135,6 +135,14 @@ def find_articles(understanding: dict, asked_articles: list[dict], search_articl
     return put_first(asked_articles, found)[:settings.search_top_k]
 
 
+# Look up the article asked by number; give the reply instead when the named law does not have it.
+def look_up_first(result: dict, asked: dict, look_up_asked: Callable) -> tuple[dict | None, list[dict]]:
+    articles, law_without_article = look_up_asked(asked)
+    if law_without_article:
+        return reply_article_not_found(result, asked["article_number"], law_without_article), []
+    return None, articles
+
+
 # Ask the writer for one answer.
 def write_answer(result: dict, articles: list[dict], llm_client, settings: Settings, deadline: float,
                  counter: CallCounter, rejected_because: str | None) -> WrittenAnswer:
@@ -151,21 +159,25 @@ def name_failure(error: Exception, deadline: float) -> str:
         return "no_key"
     if isinstance(error, LlmLimitError):
         return "limit"
+    if isinstance(error, LlmCallCapError):
+        return "call_limit"
     return "deadline" if time.monotonic() >= deadline else "llm_failed"
 
 
-# Write, check, and write once more with the reason when the check rejects.
-def write_checked_answer(result: dict, articles: list[dict], llm_client, settings: Settings, deadline: float,
-                         counter: CallCounter, on_stage: Callable | None) -> dict:
+# Write, check, and write once more with the reason when the check rejects; the team gives its draft already written.
+def write_checked_answer(result: dict, articles: list[dict], write: Callable, settings: Settings, deadline: float,
+                         on_stage: Callable | None, draft: WrittenAnswer | None = None) -> dict:
     rejected_because = None
     for _ in range(1 + settings.answer_rewrites):
-        try:
-            with run_stage(result, "write", on_stage):
-                written = write_answer(result, articles, llm_client, settings, deadline, counter, rejected_because)
-        except (LlmError, ValidationError) as error:
-            return reply_fallback(result, name_failure(error, deadline))
-        if time.monotonic() > deadline:
-            return reply_fallback(result, "deadline")
+        written, draft = draft, None
+        if written is None:
+            try:
+                with run_stage(result, "write", on_stage):
+                    written = write(rejected_because)
+            except (LlmError, ValidationError) as error:
+                return reply_fallback(result, name_failure(error, deadline))
+            if time.monotonic() > deadline:
+                return reply_fallback(result, "deadline")
         if not written.found:
             return reply_not_found(result)
         with run_stage(result, "check", on_stage):
@@ -177,35 +189,13 @@ def write_checked_answer(result: dict, articles: list[dict], llm_client, setting
     return reply_fallback(result, "rejected")
 
 
-# Follow the path of a question that passed the input guard.
-def run_path(result: dict, history: list[dict], settings: Settings, llm_client, search_articles: Callable,
-             look_up_asked: Callable, deadline: float, counter: CallCounter, on_stage: Callable | None,
-             on_route: Callable | None) -> dict:
-    with run_stage(result, "understand", on_stage):
-        understanding = understand_question(result["masked_question"], history, llm_client, settings, deadline,
-                                            counter)
-    result.update({field: understanding[field] for field in ("route", "language", "audience", "rewritten_question")})
-    if on_route:
-        on_route(result["route"])
-    if understanding["route"] in ("greeting", "out_of_scope"):
-        return reply_without_search(result, understanding["route"])
-    with run_stage(result, "search", on_stage):
-        asked_articles, law_without_article = look_up_asked(understanding["asked"])
-        if law_without_article:
-            return reply_article_not_found(result, understanding["asked"]["article_number"], law_without_article)
-        articles = find_articles(understanding, asked_articles, search_articles, settings)
-    if not articles:
-        return reply_not_found(result)
-    result["found_articles"] = [build_article_link(article) for article in articles]
-    return write_checked_answer(result, articles, llm_client, settings, deadline, counter, on_stage)
-
-
 # Answer one question and give one plain dict with everything to show and to save.
 def answer_question(question: str, history: list[dict], settings: Settings, llm_client, search_articles: Callable,
                     look_up_asked: Callable, on_stage: Callable | None = None,
                     on_route: Callable | None = None) -> dict:
+    from agent.graph import run_graph
+
     started = time.monotonic()
-    deadline = started + settings.answer_deadline_seconds
     counter = CallCounter()
     refusal = find_refusal_reason(question, settings.question_max_chars)
     masked = "" if refusal == "too_long" else mask_personal_data(question)
@@ -213,8 +203,10 @@ def answer_question(question: str, history: list[dict], settings: Settings, llm_
     if refusal:
         result = reply_refused(result, refusal)
     else:
-        result = run_path(result, history, settings, llm_client, search_articles, look_up_asked, deadline, counter,
-                          on_stage, on_route)
+        result = run_graph({"result": result, "history": history, "settings": settings, "llm_client": llm_client,
+                            "search_articles": search_articles, "look_up_asked": look_up_asked,
+                            "on_stage": on_stage, "on_route": on_route, "counter": counter, "started": started,
+                            "deadline": started + settings.answer_deadline_seconds})
     result["notice"] = FIXED_TEXTS["notice"][result["language"]]
     result["model_calls"] = counter.calls
     result["seconds"]["total"] = time.monotonic() - started
