@@ -36,11 +36,11 @@ LAW_NUMBER_PATTERNS = [
 # The words that name a type of law, the more exact ones first.
 TYPE_PATTERNS = [
     (r"مرسوم بقانون(?: (?:ال)?اتحادي)?|decree[- ](?:by[- ])?law", "مرسوم بقانون اتحادي"),
-    (r"قرار مجلس الوزراء|cabinet (?:resolution|decision)", "قرار مجلس الوزراء"),
+    (r"قرار مجلس الوزراء|(?:cabinet|council of ministers) (?:resolution|decision)", "قرار مجلس الوزراء"),
     (r"قرار (?:ال)?وزاري|ministerial (?:resolution|decision)", "قرار وزاري"),
-    (r"مرسوم (?:ال)?اتحادي", "مرسوم اتحادي"),
+    (r"مرسوم (?:ال)?اتحادي|federal decree", "مرسوم اتحادي"),
     (r"قانون (?:ال)?اتحادي|federal law", "قانون اتحادي"),
-    (r"قرار", "قرار"),
+    (r"قرار|resolution|decision", "قرار"),
 ]
 # The question asks for the executive regulation and not the law.
 REGULATION_PATTERN = re.compile(r"لائح\w*\s+(?:ال)?تنفيذي|executive regulation")
@@ -265,16 +265,43 @@ def find_article_ids(catalogue: dict, article_number: str, law_number: str | Non
     return [article_id for article_id in article_ids if article_id in catalogue["articles"]]
 
 
-# Get the asked articles of the question, each with its found or first chunk, repealed ones marked.
-def look_up_articles(question: str, client, collection_name: str, found_articles: list[dict]) -> list[dict]:
-    asked = parse_question(question)
-    if not asked["article_number"]:
-        return []
+# Load the articles with these ids, each with its found or first chunk, repealed ones marked.
+def load_asked_articles(article_ids: list[str], client, collection_name: str,
+                        found_articles: list[dict]) -> list[dict]:
     catalogue = load_catalogue(client, collection_name)
-    article_ids = find_article_ids(catalogue, **asked)
     found = {article["article_id"]: article for article in found_articles}
     first_chunk_ids = [catalogue["articles"][article_id][0] for article_id in article_ids if article_id not in found]
     found.update({chunk["article_id"]: chunk for chunk in load_chunks_by_id(client, collection_name, first_chunk_ids)})
     articles = [{**found[article_id], "score": 1.0} for article_id in article_ids]
     return [{**article, "legal_status": "repealed"} if is_repealed(article, date.today()) else article
             for article in articles]
+
+
+# Get the asked articles of the question.
+def look_up_articles(question: str, client, collection_name: str, found_articles: list[dict]) -> list[dict]:
+    asked = parse_question(question)
+    if not asked["article_number"]:
+        return []
+    article_ids = find_article_ids(load_catalogue(client, collection_name), **asked)
+    return load_asked_articles(article_ids, client, collection_name, found_articles)
+
+
+# Get one chunk of a law, to name it to the user.
+def load_law_chunk(catalogue: dict, client, collection_name: str, doc_id: str) -> dict:
+    chunk_ids = next(ids for article_id, ids in catalogue["articles"].items() if article_id.startswith(f"{doc_id}-art-"))
+    return load_chunks_by_id(client, collection_name, chunk_ids[:1])[0]
+
+
+# Find the asked articles by values; a known law without the article gives a chunk of that law.
+def look_up_by_values(asked: dict, client, collection_name: str) -> tuple[list[dict], dict | None]:
+    if not asked["article_number"]:
+        return [], None
+    catalogue = load_catalogue(client, collection_name)
+    article_ids = find_article_ids(catalogue, **asked)
+    if article_ids:
+        return load_asked_articles(article_ids, client, collection_name, []), None
+    law_values = {name: value for name, value in asked.items() if name != "article_number"}
+    laws = find_laws(catalogue, **law_values)
+    if not laws:
+        return [], None
+    return [], load_law_chunk(catalogue, client, collection_name, laws[0]["doc_id"])

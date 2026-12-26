@@ -1,4 +1,5 @@
 from pathlib import Path  # يستورد كلاس (Path) للتعامل مع مسارات الملفات والمجلدات بشكل آمن عبر الأنظمة
+from pydantic import SecretStr  # يستورد نوع (SecretStr) علشان المفتاح ما يتطبعش
 from pydantic_settings import BaseSettings, SettingsConfigDict  # يستورد أدوات قراءة الإعدادات من ملف البيئة (.env) والتحقق منها
 
 BASE_DIR = Path(__file__).resolve().parent.parent  # يحدد مسار الفولدر الرئيسي للمشروع (Sanad/) بالصعود مستويين من (config/settings.py)
@@ -53,6 +54,19 @@ class Settings(BaseSettings):  # يعرّف كلاس (Settings) وارثاً م�
     reranker_batch_size: int = 4  # يحدد عدد الأزواج اللي الـ (reranker) بيقيّمها في المرة الواحدة
     use_direct_lookup: bool = True  # يشغّل الوصول المباشر للمادة برقمها واسم القانون
     largest_article_tokens: int = 1500  # المادة اللي أكبر من كده بالـ (tokens) ما بتتبعتش للكاتب كلها
+    gemini_api_key: SecretStr = SecretStr("")  # مفتاح (Gemini) من (.env)، وما يتطبعش ولا يتسجل
+    llm_model: str = "gemini-3.8-flash"  # يحدد الموديل الأساسي
+    llm_spare_model: str = "gemini-3.5-flash-lite"  # يحدد الموديل الاحتياطي
+    llm_timeout_seconds: float = 30  # يحدد أقصى وقت للنداء الواحد بالثواني
+    llm_retries: int = 1  # يحدد عدد المحاولات التانية للموديل الأساسي قبل الاحتياطي
+    question_max_chars: int = 1000  # يحدد أقصى طول للسؤال بالحروف
+    understand_thinking_level: str = "low"  # يحدد مستوى تفكير فهم السؤال
+    writer_thinking_level: str = "medium"  # يحدد مستوى تفكير الكاتب
+    understand_timeout_seconds: float = 10  # يحدد أقصى وقت لفهم السؤال كله
+    answer_deadline_seconds: float = 60  # يحدد أقصى وقت للسؤال البسيط كله
+    follow_up_messages: int = 3  # يحدد عدد الرسايل القديمة اللي بتتبعت مع سؤال المتابعة
+    follow_up_max_words: int = 4  # السؤال اللي كلماته قد كده أو أقل يتحسب سؤال متابعة
+    answer_rewrites: int = 1  # يحدد عدد مرات إعادة الكتابة بعد رفض الفحص
 
 
 # دالة تنشئ وترجع نسخة جاهزة من إعدادات المشروع (Settings)

@@ -436,6 +436,18 @@ def test_direct_lookup_reads_the_federal_decree_law_type():
     assert [article["article_id"] for article in found] == ["decree-art-5"]
 
 
+# An English decision wording means the decision when a federal law has the same number and year.
+@pytest.mark.parametrize("wording", ["Decision", "Council of Ministers Decision"])
+def test_direct_lookup_reads_the_english_decision_type(wording):
+    chunks = [make_law_chunk("law", "الأحداث", number="6", year="2022"),
+              make_law_chunk("decision", "الرسوم", law_type="قرار مجلس الوزراء", number="6", year="2022")]
+    client = QdrantClient(":memory:")
+    fill_collection(client, chunks, [[1, 0, 0]] * 2)
+    question = f"What does Article 5 of {wording} No. 6 of 2022 say?"
+    found = look_up_articles(question, client, COLLECTION, [])
+    assert [article["article_id"] for article in found] == ["decision-art-5"]
+
+
 # «الأولى بعد المائة» is article 101 and must never be read as article 1.
 @pytest.mark.parametrize("words", ["الأولى بعد المائة", "الحادية والعشرين بعد المائة"])
 def test_direct_lookup_does_not_cut_a_number_above_one_hundred(words):
