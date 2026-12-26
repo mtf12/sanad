@@ -223,11 +223,11 @@ LangGraph draws the steps as a fixed map. The model never invents a step.
 
 ## H. Answer writing (generation)
 
-- **Model:** `gemini-3.8-flash`. **Spare:** `gemini-3.5-flash-lite`. Check both names, the free limits and the data
+- **Model:** `gemini-3.5-flash-lite`. **Spare:** `gemini-3.8-flash` (swapped on 2026-12-26: 3.8 did not answer in time). Check both names, the free limits and the data
   terms on the official pages before writing code. If a name is not available, use the closest official free Flash model and
   write it in the final report.
 - **Thinking level:** low for F, medium for writing. Do not send `temperature`, `top_p` or `top_k`.
-- **Timeout:** 30 seconds, one retry, then the spare model. A simple question has 60 seconds in total, all calls included;
+- **Timeout:** the main model once (at most half of the time left, and never over 20 seconds), then the spare model once. A simple question has 60 seconds in total, all calls included;
   after that the user gets the fixed sentence and the found articles.
 - **Structured output:** `lead` (short answer) and `body` (details), each a list of sentences, every sentence with its own
   `citations` (article id and clause); `found` (true or false).
@@ -239,8 +239,8 @@ LangGraph draws the steps as a fixed map. The model never invents a step.
   - The writer states the rule and does not calculate.
   - **Different groups are not a conflict.** Laws for different groups each keep their own rule: the answer says which
     group each one covers.
-    When the audience is not mentioned and the labour law is among the found articles, the answer starts with it and says it
-    is for private-sector workers. Then one line for each other case.
+    When the audience is not mentioned and the labour law is among the found articles, the answer comes from it alone and says it
+    is for private-sector workers. The answer covers only what was asked, usually in one or two sentences.
   - **A real conflict** is two laws in force about the same people and the same subject. The newer one is stated first and
     the older one is mentioned. If it is not clear that the two cover the same people and the same subject, both are shown
     without choosing.
@@ -396,9 +396,9 @@ An Arabic BERT classifier, an MCP server, a model trained from scratch.
 
 | Point | Decided in |
 |---|---|
-| Half or full precision for `bge-m3` | step 1, from 200 chunks: fp16. On a server without a GPU: full (step 7) |
+| Half or full precision for `bge-m3` | step 1, from 200 chunks: fp16 for the index. Questions: full, on the CPU (2026-12-26) |
 | N for the reranker | step 3, by the rule in layer D: 10 |
-| Half or full precision for the reranker | step 3, from Hit@1 and MRR: fp16. On a server without a GPU: full (step 7) |
+| Half or full precision for the reranker | step 3, from Hit@1 and MRR: fp16 on the GPU. Now full, on the CPU (2026-12-26); Hit@5 not measured again |
 | At most 3 of the 5 articles from one law | step 3, from the numbers: removed, same results |
 | Which old messages go with a question | step 4, only if the follow-up test fails |
 | Real free limits of Gemini, and the daily limit for everyone | start of step 4 |

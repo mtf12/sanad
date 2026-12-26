@@ -79,7 +79,8 @@ def print_results(results: list[dict]) -> None:
 def load_search_reranker(settings: Settings):
     if not settings.rerank_top_n:
         return None
-    return load_reranker(settings.reranker_model_path, settings.reranker_half_precision, settings.reranker_max_length)
+    return load_reranker(settings.reranker_model_path, settings.reranker_half_precision, settings.reranker_max_length,
+                         settings.model_device)
 
 
 # Open the index, load the models, search and print.
@@ -89,7 +90,8 @@ def run_search(question: str, settings: Settings) -> None:
     if not client.collection_exists(settings.collection_name):
         client.close()
         raise RuntimeError("No index found. Run first: python -m scripts.build_index")
-    model = load_embedding_model(settings.embedding_model_path, settings.embedding_half_precision)
+    model = load_embedding_model(settings.embedding_model_path, settings.embedding_half_precision,
+                                 settings.model_device)
     reranker = load_search_reranker(settings)
     print_results(search_laws(question, model, client, settings, reranker=reranker))
     client.close()

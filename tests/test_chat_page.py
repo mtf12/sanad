@@ -86,3 +86,10 @@ def test_no_markup_from_text():
         text = path.read_text(encoding="utf-8")
         for banned in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "DOMParser"):
             assert banned not in text, f"{path.name} uses {banned}"
+
+
+# The last turn has room to reach the top of the conversation, and it goes back there when the article opens.
+def test_new_question_can_reach_the_top():
+    style = (UI_DIR / "assets" / "css" / "chat.css").read_text(encoding="utf-8")
+    assert "container-type:size" in style and ".sanad .turn:last-child{min-height:100cqh}" in style
+    assert read_script("chat").count("?.then(() => scrollToTurn(turn))") == 2

@@ -17,8 +17,7 @@ Nothing here was tried: no account was created and nothing was published.
   search were about 3 seconds after the first question. The two memory columns count different things, so plan for
   **at least 6 GB for the server** and more with PostgreSQL on the same machine.
   Full precision on a CPU gave the same found articles for both questions.
-- **A server without a GPU** must set `EMBEDDING_HALF_PRECISION=false` and `RERANKER_HALF_PRECISION=false`
-  (the Docker image already does). A server's CPU is likely slower than the laptop's: not measured.
+- **A server without a GPU** needs no extra setting: the CPU with full precision is the default (`MODEL_DEVICE=cpu`). A server's CPU is likely slower than the laptop's: not measured.
 - One process only, and the answer of `/ask` is a stream of events (Server-Sent Events).
 
 ## Servers for the app

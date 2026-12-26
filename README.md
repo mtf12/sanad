@@ -100,7 +100,8 @@ law data; they are mounted from the server's disk:
 | `$MODELS_DIR/bge-m3` and `bge-reranker-v2-m3` | `/models/...` | read only |
 
 ```bash
-cp .env.example .env        # set POSTGRES_PASSWORD, GEMINI_API_KEY, IP_HASH_SALT, SITE_ADDRESS, MODELS_DIR
+cp .env.example .env        # fill it, and add POSTGRES_PASSWORD, SITE_ADDRESS and MODELS_DIR
+                            # POSTGRES_PASSWORD: letters and digits only (openssl rand -hex 24)
 chmod a+w data/index/.lock  # the server runs as user 10001 and locks this file
 docker compose up -d --build
 docker compose logs -f app  # the models take a while to load
@@ -121,7 +122,7 @@ so any other setting must be added there too.
 | Setting | Default | Meaning |
 |---|---|---|
 | `GEMINI_API_KEY` | empty | needed for written answers |
-| `LLM_MODEL` / `LLM_SPARE_MODEL` | `gemini-3.8-flash` / `gemini-3.5-flash-lite` | main and spare model |
+| `LLM_MODEL` / `LLM_SPARE_MODEL` | `gemini-3.5-flash-lite` / `gemini-3.8-flash` | main and spare model |
 | `DATABASE_URL` | empty | PostgreSQL; empty keeps conversations in memory until restart |
 | `IP_HASH_SALT` | random at each start | secret for the hash of IP addresses |
 | `TRUSTED_PROXIES` | `[]` | only these addresses may set `X-Forwarded-For` |
@@ -130,8 +131,10 @@ so any other setting must be added there too.
 | `LOAD_MODELS` | true | false: law pages only |
 | `EMBEDDING_MODEL_PATH`, `RERANKER_MODEL_PATH` | `../shared-models/...` | the model folders |
 | `LAWS_DATA_DIR`, `STOPPED_LAWS_PATH`, `INDEX_DIR` | under `data/` | what the server reads |
-| `EMBEDDING_HALF_PRECISION`, `RERANKER_HALF_PRECISION` | true | set false on a machine without a GPU |
+| `MODEL_DEVICE` | `cpu` | where the two local models run: `cpu` or `mps` (the GPU of a Mac) |
+| `EMBEDDING_HALF_PRECISION`, `RERANKER_HALF_PRECISION` | false | half precision (fp16): set true only with `mps`, it was much slower on a CPU |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | empty | both set: monitoring on |
+| `LANGFUSE_BASE_URL` | `https://cloud.langfuse.com` | the EU cloud |
 | `USE_REPORT_TEAM` | true | false: big requests go to one writer |
 
 ## Tests

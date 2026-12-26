@@ -1,4 +1,4 @@
-# يمنع رفع ملف الأسرار والبيئة المحلي اللي فيه مفاتيح الـ (API)
+# Local secrets file with API keys.
 .env
 __pycache__/
 *.py[cod]
@@ -16,17 +16,17 @@ eval/results/
 *.log
 .DS_Store
 
-# ملفات شغل محلية: سجل المشاكل وحلولها، ومتابعة التقدم، وتعليمات الـ (agents)
+# Local work files: problem log and progress.
 problems/
 PROGRESS.md
 
-# إعدادات (VS Code) والـ (agents) المحلية
+# Local editor settings.
 .mypy_cache/
 .vscode/
 
-# مخرجات التجارب: بيانات مشتقة من الـ (PDF) زي data/processed
+# Experiment outputs made from the PDF files.
 experiments/*/outputs/
 
-# عينات من نص القوانين وتجارب محلية، مش جزء من المشروع
+# Law text samples and local experiments.
 docs/design/data/
 experiments/

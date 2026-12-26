@@ -1,10 +1,12 @@
-from pathlib import Path  # يستورد كلاس (Path) للتحقق من نوع المسارات
+# A quick test that the project setup works.
 
-from config.logging import setup_logging  # يستورد دالة ضبط الـ (logging) من (config/logging.py)
-from config.settings import BASE_DIR, get_settings  # يستورد مسار الجذر ودالة جلب الإعدادات من (config/settings.py)
+from pathlib import Path
+
+from config.logging import setup_logging
+from config.settings import BASE_DIR, get_settings
 
 
-# دالة اختبار مبدئي (smoke test) تتحقق من سلامة الـ (logging)، الإعدادات، المسارات، وثوابت التقطيع
+# Check logging, settings, paths and chunk limits.
 def test_smoke_settings_and_paths() -> None:
     setup_logging("INFO")
     settings = get_settings()

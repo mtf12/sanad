@@ -1,11 +1,4 @@
-"""استخراج النصوص من ملفات (PDF) القوانين كما هي بالظبط.
-
-الفكرة باختصار:
-- بنقرا كل (glyph) في الصفحة بمكانه ورقمه (glyph id) بدل ما نعتمد على النص الجاهز من المكتبة.
-- خط (Sakkal Majalla) جدول الـ (ToUnicode) بتاعه بايظ في ملفات كتير، فبنترجم رقم الـ (glyph) لنص من جدول ثابت مضمون.
-- بنجمع الـ (glyphs) في سطور حسب مكانها، ونلزق التشكيل على الحرف اللي تحته.
-- بنحوّل السطر من الترتيب المرئي (visual) للترتيب المنطقي (logical) باستخدام خوارزمية (bidi).
-"""
+# Extract the exact text of law PDF files, glyph by glyph.
 
 import json
 import logging
@@ -21,42 +14,37 @@ from config.settings import get_settings
 
 logger = logging.getLogger(__name__)
 
-# مسافة أفقية بين حرفين (كنسبة من حجم الخط) لو أكبر منها نعتبرها مسافة بين كلمتين.
+# A wider gap than this share of the font size separates two words.
 WORD_GAP_RATIO = 0.1
 
-# أقصى فرق (بالـ points) بين مكانين علشان نعتبرهم نفس المكان.
+# Places closer than this many points are the same place.
 SAME_POSITION_TOLERANCE = 0.2
 
-# أقصى بُعد (كنسبة من حجم الخط) بين (glyph) المسافة والحرف علشان تتحسب تبعه.
+# A space farther than this from a letter does not belong to it.
 SPACE_NEIGHBOR_RATIO = 0.5
 
-# أقصى فرق رأسي (كنسبة من حجم الخط) بين حرفين علشان نعتبرهم في نفس السطر.
+# Letters with a smaller height difference than this are on one line.
 SAME_LINE_RATIO = 0.35
 
-# أقصى سُمك (بالـ points) لخط مرسوم علشان نعتبره حد من حدود خانة في جدول.
+# A drawn shape this thin, in points, is a table border.
 TABLE_BORDER_THICKNESS = 3
 
-# مسافة صغيرة (بالـ points) مسموح بيها بين قطع الخط الواحد في حدود الجدول.
+# Small gap allowed between the pieces of one table border.
 TABLE_BORDER_TOLERANCE = 1
 
-# حدّين للخانات أقرب من المسافة دي (بالـ points) بنعتبرهم نفس الحد (نفس العمود أو نفس الصف).
+# Cell edges closer than this are the same column or row edge.
 TABLE_EDGE_MERGE_DISTANCE = 4
 
-# قفزة لفوق أكبر من كده (كنسبة من حجم الخط) بين سطرين ورا بعض في الكتابة معناها بداية بلوك جديد.
+# A jump up bigger than this in writing order starts a new block.
 FAR_JUMP_RATIO = 10
 
-# أي سطر تحت النسبة دي من ارتفاع الصفحة بنعتبره (footer) ومش بنحط قبله حاجة.
+# Lines below this share of the page height are the footer.
 FOOTER_ZONE_RATIO = 0.85
 
-# نوع النص المخفي في (PDF) زي طبقات الـ (OCR) - مش بنستخرجه.
+# Hidden text, like OCR layers, is not extracted.
 INVISIBLE_TEXT_TYPE = 3
 
-# جدول ثابت: رقم الـ (glyph) في خط (Sakkal Majalla) -> النص الصحيح.
-# اتبنى من مقارنة كل ملفات المشروع: ملفات (Acrobat) نضيفة في الحروف العادية بس ناقصها الحروف المركبة،
-# وملفات (Word) السليمة بتكمّل الناقص. الأرقام دي ثابتة لأن كل الملفات مستخدمة نفس نسخة الخط.
-# حالات خاصة اتراجعت بالعين على صور الصفحات:
-#   1356 = تطويل (كشيدة)، 1756 = وصلة رسم فقط مالهاش حرف، 1358/1362/1364/1383 = تشكيل،
-#   11/12 = الأقواس متخزنة بالعكس لأن الـ (bidi) بيقلبها تاني.
+# Correct text of each Sakkal Majalla glyph, built from all project files and checked on page images, with brackets stored reversed.
 SAKKAL_MAJALLA_GLYPHS = {
     3: " ", 4: "!", 5: "\"", 6: "#", 7: "$", 8: "%", 11: ")", 12: "(", 13: "*",
     14: "+", 15: ",", 16: "-", 17: ".", 18: "/", 19: "0", 20: "1", 21: "2",
@@ -100,78 +88,71 @@ SAKKAL_MAJALLA_GLYPHS = {
     2270: "لله", 2898: "إ",
 }
 
-# أرقام (glyphs) الأقواس في خطوط (TrueType) - متخزنة بالعكس لنفس سبب جدول (Sakkal Majalla).
+# TrueType bracket glyphs, stored reversed because bidi flips them again.
 BRACKET_GLYPHS = {11: ")", 12: "("}
 # A row number: digits with an optional «/letter» and an optional closing mark.
 ROW_NUMBER_PATTERN = re.compile(r"\d+(?:\s*/\s*[أ-يA-Za-z])?\s*[-.)]?")
 
-# الحروف المسموح بيها في النص النهائي. أي حرف بره القائمة دي بيتسجل كتحذير علشان نراجعه.
+# Characters expected in the output, others are logged for review.
 ALLOWED_CHARACTERS_PATTERN = re.compile(
-    r"[ -~"  # حروف وأرقام ورموز إنجليزي
-    r" «»°×÷"  # « » ° × ÷
-    r"،؛؟ء-غـ-ْ٠-٬ٰ"  # حروف وتشكيل وأرقام عربي
-    r"–—‘’“”•…−\n]"  # شرط وعلامات تنصيص ونقط
+    r"[ -~"
+    r" «»°×÷"
+    r"،؛؟ء-غـ-ْ٠-٬ٰ"
+    r"–—‘’“”•…−\n]"
 )
 
 
-# بيعرف لو اسم الخط هو (Sakkal Majalla) بأي شكل من أشكال كتابته.
+# Check if the font is Sakkal Majalla, in any spelling.
 def is_sakkal_majalla(font_name: str) -> bool:
     simple_name = font_name.split("+")[-1].replace(" ", "").lower()
     return simple_name.startswith("sakkalmajalla")
 
 
-# بيحوّل أشكال الحروف العربية المعروضة (presentation forms) زي "ﻗ" للحرف الأساسي "ق".
+# Turn shaped Arabic forms into basic letters, without the space NFKC adds before marks.
 def normalize_presentation_forms(text: str) -> str:
     normalized_characters = []
     for character in text:
         code = ord(character)
         is_presentation_form = 0xFB50 <= code <= 0xFDFF or 0xFE70 <= code <= 0xFEFF
         if is_presentation_form:
-            # الـ (NFKC) بيضيف مسافة قبل التشكيل المنفصل زي "ﹰ" فبنشيلها.
             normalized_characters.append(unicodedata.normalize("NFKC", character).lstrip(" ") or character)
         else:
             normalized_characters.append(character)
     return "".join(normalized_characters)
 
 
-# بيرجع النص الصحيح لـ (glyph) واحد.
+# Get the correct text of one glyph, taking brackets from the glyph number because some programs write them wrong.
 def resolve_glyph_text(font_name: str, glyph_id: int, unicode_text: str) -> str:
     if is_sakkal_majalla(font_name) and glyph_id in SAKKAL_MAJALLA_GLYPHS:
         return SAKKAL_MAJALLA_GLYPHS[glyph_id]
 
-    # الأقواس في أي خط (TrueType) أرقامها 11 و 12، وبعض البرامج بتكتب شكلها مش معناها،
-    # فبنحددها من رقم الـ (glyph) زي جدول (Sakkal Majalla) علشان تطلع صح بعد الـ (bidi).
     if unicode_text in ("(", ")") and glyph_id in BRACKET_GLYPHS:
         return BRACKET_GLYPHS[glyph_id]
     return normalize_presentation_forms(unicode_text)
 
 
-# بيحوّل الحروف الفارسي اللي بتطلع من بعض الخطوط للحرف العربي اللي شكله نفسه:
-# "ی" في نص الكلمة = "ي" وفي آخرها = "ى"، و "ک" = "ك".
+# Turn Persian letters from some fonts into the Arabic letters that look the same.
 def replace_persian_letters(text: str) -> str:
     text = re.sub(r"ی(?=[ء-ي])", "ي", text)
     return text.replace("ی", "ى").replace("ک", "ك")
 
 
-# بيرجع (True) لو النص كله علامات تشكيل (زي الفتحة والشدة).
+# Check if the text is only Arabic marks.
 def is_diacritic(text: str) -> bool:
     return bool(text) and all(unicodedata.category(character) == "Mn" for character in text)
 
 
-# بيرجع (True) لو المسافة والحرف على نفس السطر.
+# Check if the space and the letter are on the same line.
 def is_on_same_line(space: dict, letter: dict) -> bool:
     return abs(space["baseline"] - letter["baseline"]) <= SAME_LINE_RATIO * letter["size"]
 
 
-# بيعلّم المسافة على الحرف اللي جنبها: قبله لو المسافة على شماله، وبعده لو على يمينه.
-# بنعتمد على مكان المسافة مش ترتيب كتابتها، لأن (Word) ساعات بيكتب من اليمين وساعات من الشمال.
+# Mark a space on its letter by position, not writing order, and skip spaces drawn inside or far from it.
 def mark_space_next_to_letter(space: dict, letter: dict) -> None:
-    # مسافة مرسومة جوه الحرف بالكامل ده تداخل رسم مش فصل بين كلمتين (زي "الإمارات" و"قصرالرئاسة").
     inside_letter = (
         space["x0"] >= letter["x0"] - SAME_POSITION_TOLERANCE
         and space["x1"] <= letter["x1"] + SAME_POSITION_TOLERANCE
     )
-    # مسافة بعيدة عن الحرف أو على سطر تاني مش تبعه (الكتابة نطت لمكان تاني).
     far_from_letter = (
         not is_on_same_line(space, letter)
         or space["x1"] < letter["x0"] - SPACE_NEIGHBOR_RATIO * letter["size"]
@@ -188,15 +169,13 @@ def mark_space_next_to_letter(space: dict, letter: dict) -> None:
         letter["space_after"] = True
 
 
-# بيقرا كل الـ (glyphs) المرسومة في الصفحة مع النص الصحيح ومكان كل واحد.
+# Read every glyph of the page, joining multi letter glyphs like "لا" and keeping the writing order.
 def read_page_glyphs(page: pymupdf.Page) -> list[dict]:
     glyphs = []
     for span in page.get_texttrace():
         if span["type"] == INVISIBLE_TEXT_TYPE:
             continue
 
-        # الـ (glyph) اللي بيمثل أكتر من حرف (زي "لا") بيجي في الـ (trace) كذا عنصر،
-        # الأول فيه رقم الـ (glyph) والباقي رقمه (-1)، فبنجمعهم في عنصر واحد.
         raw_glyphs = []
         for unicode_value, glyph_id, origin, bbox in span["chars"]:
             if glyph_id == -1 and raw_glyphs:
@@ -210,13 +189,11 @@ def read_page_glyphs(page: pymupdf.Page) -> list[dict]:
                 "baseline": origin[1],
             })
 
-        span_letters = []  # حروف الـ (span) ده بترتيب كتابتها (من غير التشكيل)
+        span_letters = []
         pending_space = None
         for raw_glyph in raw_glyphs:
             text = resolve_glyph_text(span["font"], raw_glyph["glyph_id"], raw_glyph["unicode_text"])
 
-            # (glyph) المسافة مش بنحطه كحرف، لكن بنعلّم بيه مكان الفصل بين كلمتين.
-            # أما الوصلة اللي نصها فاضي ("") فبنسيبها علشان مكانها ميتحسبش فراغ بين كلمتين.
             if text.isspace():
                 pending_space = raw_glyph
                 continue
@@ -226,9 +203,8 @@ def read_page_glyphs(page: pymupdf.Page) -> list[dict]:
                 "x1": raw_glyph["x1"],
                 "baseline": raw_glyph["baseline"],
                 "size": span["size"],
-                "space_before": False,  # (True) لو فيه مسافة بين الحرف ده واللي على شماله
-                "space_after": False,  # (True) لو فيه مسافة بين الحرف ده واللي على يمينه
-                # ترتيب الحرف جوه ملف الـ (PDF): ده ترتيب الكتابة الأصلي (خانة بعد خانة).
+                "space_before": False,
+                "space_after": False,
                 "order": len(glyphs),
             }
             glyphs.append(glyph)
@@ -239,14 +215,13 @@ def read_page_glyphs(page: pymupdf.Page) -> list[dict]:
                 pending_space = None
             span_letters.append(glyph)
 
-        # مسافة في آخر الـ (span) بتتعلم على آخر حرف فيه (زي "(" في "المادة (4)").
         if pending_space is not None and span_letters:
             mark_space_next_to_letter(pending_space, span_letters[-1])
 
     return glyphs
 
 
-# بيشيل الـ (glyphs) المكررة: بعض البرامج بترسم نفس الحرف مرتين علشان تعمل خط عريض.
+# Remove letters drawn twice to look bold.
 def remove_duplicate_glyphs(glyphs: list[dict]) -> list[dict]:
     seen_positions = set()
     unique_glyphs = []
@@ -259,7 +234,7 @@ def remove_duplicate_glyphs(glyphs: list[dict]) -> list[dict]:
     return unique_glyphs
 
 
-# بيقسم الحروف (من غير التشكيل) لسطور حسب ارتفاعها في الصفحة، من فوق لتحت.
+# Group letters into lines from top to bottom.
 def group_letters_into_lines(letters: list[dict]) -> list[list[dict]]:
     lines = []
     for letter in sorted(letters, key=lambda glyph: glyph["baseline"]):
@@ -273,7 +248,7 @@ def group_letters_into_lines(letters: list[dict]) -> list[list[dict]]:
     return lines
 
 
-# بيلزق كل علامة تشكيل على الحرف اللي مرسومة فوقه أو تحته.
+# Attach each mark to the nearest letter, first across and then up and down.
 def attach_diacritics_to_letters(diacritics: list[dict], lines: list[list[dict]]) -> None:
     all_letters = [letter for line in lines for letter in line]
     if not all_letters:
@@ -282,7 +257,6 @@ def attach_diacritics_to_letters(diacritics: list[dict], lines: list[list[dict]]
     for diacritic in diacritics:
         center_x = (diacritic["x0"] + diacritic["x1"]) / 2
 
-        # الحرف الأنسب هو الأقرب أفقياً، وبعدين الأقرب رأسياً.
         def distance_to_diacritic(letter: dict) -> tuple[float, float]:
             if letter["x0"] - 0.5 <= center_x <= letter["x1"] + 0.5:
                 horizontal_distance = 0.0
@@ -295,7 +269,7 @@ def attach_diacritics_to_letters(diacritics: list[dict], lines: list[list[dict]]
         closest_letter["text"] += diacritic["text"]
 
 
-# بيحوّل سطر واحد من (glyphs) لنص مقروء بالترتيب الصحيح.
+# Turn one line of glyphs into readable text, using bidi to fix the drawing order.
 def build_line_text(line: list[dict]) -> str:
     visual_parts = []
     previous_letter = None
@@ -306,8 +280,6 @@ def build_line_text(line: list[dict]) -> str:
             if marked_space or gap > WORD_GAP_RATIO * letter["size"]:
                 visual_parts.append(" ")
 
-        # الـ (glyph) العربي اللي فيه أكتر من حرف (زي "لا" أو حرف + تشكيل) بنقلبه
-        # علشان يبقى بالترتيب المرئي، والـ (bidi) هيرجعه صح مع باقي السطر.
         text = letter["text"]
         has_arabic = any("؀" <= character <= "ۿ" for character in text)
         visual_parts.append(text[::-1] if has_arabic else text)
@@ -315,16 +287,12 @@ def build_line_text(line: list[dict]) -> str:
 
     visual_text = "".join(visual_parts)
 
-    # النص مرسوم من الشمال لليمين (visual). خوارزمية الـ (bidi) مع اتجاه أساسي يمين لشمال
-    # بترجعه للترتيب المنطقي اللي بنقراه، والأرقام والإنجليزي بيفضلوا من الشمال لليمين.
     logical_text = get_display(visual_text, base_dir="R")
     logical_text = replace_persian_letters(unicodedata.normalize("NFC", logical_text))
     return re.sub(r" {2,}", " ", logical_text).strip()
 
 
-# بيقسم السطر لأجزاء في الأماكن اللي الملف كتب بينها نص من سطر تاني.
-# مثال: في جدول (مصطلح | تعريف) المصطلح والسطر التالت من التعريف ممكن يبقوا على نفس الارتفاع،
-# لكن الملف كتب بينهم أول سطرين من التعريف، فدول جزئين منفصلين مش سطر واحد.
+# Split a line where the file wrote other lines in between, as in two column tables.
 def split_line_where_other_text_was_written(line: list[dict], line_number: int, line_number_by_order: dict) -> list[list[dict]]:
     segments = []
     for letter in sorted(line, key=lambda glyph: glyph["x0"]):
@@ -342,13 +310,11 @@ def split_line_where_other_text_was_written(line: list[dict], line_number: int, 
     return segments
 
 
-# بيرتب أجزاء السطور بترتيب كتابتها في الملف، وبيرجّع الأجزاء اللي على نفس السطر جنب بعض.
-# ليه ترتيب الملف؟ في الصفحات اللي فيها عمودين (مصطلح | تعريفه)، الترتيب من فوق لتحت بيخلط
-# سطور العمودين ببعض، لكن (Word) بيكتب خانة المصطلح كلها وبعدها خانة التعريف.
+# Order parts as the file wrote them, so two columns do not mix, and join parts of one line.
 def order_segments_as_written(segments: list[list[dict]]) -> list[dict]:
     segments = sorted(segments, key=lambda segment: min(glyph["order"] for glyph in segment))
 
-    ordered_lines = []  # كل عنصر: [ترتيب أول حرف، النص، آخر جزء اتضاف]
+    ordered_lines = []
     for segment in segments:
         text = build_line_text(segment)
         if not text:
@@ -357,7 +323,6 @@ def order_segments_as_written(segments: list[list[dict]]) -> list[dict]:
         if ordered_lines:
             previous_segment = ordered_lines[-1][2]
             same_baseline = abs(segment[0]["baseline"] - previous_segment[0]["baseline"]) <= SAME_LINE_RATIO * segment[0]["size"]
-            # في العربي الجزء اللي بعده في القراية بيكون على شماله.
             is_to_the_left = max(glyph["x1"] for glyph in segment) <= min(glyph["x0"] for glyph in previous_segment)
             if same_baseline and is_to_the_left:
                 ordered_lines[-1][1] += " " + text
@@ -373,7 +338,7 @@ def order_segments_as_written(segments: list[list[dict]]) -> list[dict]:
     ]
 
 
-# بيحوّل مجموعة (glyphs) لسطور نصية، وكل سطر معاه ترتيبه في الملف علشان نرتب بيه بعدين.
+# Turn glyphs into text lines with their writing order.
 def build_text_lines(glyphs: list[dict]) -> list[dict]:
     letters = [glyph for glyph in glyphs if not is_diacritic(glyph["text"])]
     diacritics = [glyph for glyph in glyphs if is_diacritic(glyph["text"])]
@@ -388,11 +353,10 @@ def build_text_lines(glyphs: list[dict]) -> list[dict]:
     return order_segments_as_written(segments)
 
 
-# بيقرا خطوط الجداول المرسومة في الصفحة (أفقية ورأسية).
-# برامج زي (Word) بترسم حدود الخانات كمستطيلات رفيعة جداً أو كخطوط.
+# Read horizontal (x0, x1, y) and vertical (y0, y1, x) table lines.
 def read_table_borders(page: pymupdf.Page) -> tuple[list[tuple], list[tuple]]:
-    horizontal_lines = []  # (x0, x1, y)
-    vertical_lines = []  # (y0, y1, x)
+    horizontal_lines = []
+    vertical_lines = []
     for drawing in page.get_drawings():
         for item in drawing["items"]:
             if item[0] == "re":
@@ -409,13 +373,11 @@ def read_table_borders(page: pymupdf.Page) -> tuple[list[tuple], list[tuple]]:
     return horizontal_lines, vertical_lines
 
 
-# بيلاقي الخانة اللي الحرف جواها: أقرب خط من كل ناحية (يمين، شمال، فوق، تحت).
-# لو ناقص خط من أي ناحية يبقى الحرف مش جوه جدول ونرجع (None).
+# Find the cell around a glyph, or None if it is not inside a table.
 def find_table_cell(glyph: dict, horizontal_lines: list[tuple], vertical_lines: list[tuple]) -> tuple | None:
     center_x = (glyph["x0"] + glyph["x1"]) / 2
     center_y = glyph["baseline"] - glyph["size"] * 0.3
 
-    # الخطوط بتترسم كذا قطعة ورا بعض، فبنسمح بفرق صغير علشان الحرف اللي واقع على وصلة بين قطعتين.
     tolerance = TABLE_BORDER_TOLERANCE
     left_edges = [x for y0, y1, x in vertical_lines if x < center_x and y0 - tolerance <= center_y <= y1 + tolerance]
     right_edges = [x for y0, y1, x in vertical_lines if x > center_x and y0 - tolerance <= center_y <= y1 + tolerance]
@@ -427,7 +389,7 @@ def find_table_cell(glyph: dict, horizontal_lines: list[tuple], vertical_lines: 
     return (round(max(left_edges), 1), round(max(top_edges), 1), round(min(right_edges), 1), round(min(bottom_edges), 1))
 
 
-# بيرجع (True) لو الخانة (outer) فيها الخانة (inner) جواها بالكامل.
+# Check if the outer cell fully holds the inner cell.
 def cell_contains(outer: tuple, inner: tuple) -> bool:
     tolerance = TABLE_EDGE_MERGE_DISTANCE
     return (
@@ -439,7 +401,7 @@ def cell_contains(outer: tuple, inner: tuple) -> bool:
     )
 
 
-# بيرجع (True) لو الخانتين لازقين في بعض أو متداخلين (يعني من نفس الجدول).
+# Check if two cells touch or overlap.
 def cells_touch(first: tuple, second: tuple) -> bool:
     tolerance = TABLE_EDGE_MERGE_DISTANCE
     return (
@@ -450,7 +412,7 @@ def cells_touch(first: tuple, second: tuple) -> bool:
     )
 
 
-# بيرجع (True) لو الخانتين في نفس الصف وخط الصف مرسوم من واحدة للتانية (اللي بينهم خانات فاضية).
+# Check if one row line joins two cells across empty cells.
 def cells_share_row_line(first: tuple, second: tuple, horizontal_lines: list[tuple]) -> bool:
     tolerance = TABLE_EDGE_MERGE_DISTANCE
     if abs(first[1] - second[1]) > tolerance or abs(first[3] - second[3]) > tolerance:
@@ -463,7 +425,7 @@ def cells_share_row_line(first: tuple, second: tuple, horizontal_lines: list[tup
     return drawn_until >= right[0] - tolerance
 
 
-# بيجمّع الخانات اللي لازقة في بعض في جداول منفصلة، علشان جدولين في نفس الصفحة ما يتدمجوش.
+# Group touching cells, so two tables on one page stay apart.
 def group_cells_into_tables(cells: list[tuple], horizontal_lines: list[tuple] = ()) -> list[list[tuple]]:
     tables = []
     for cell in cells:
@@ -477,7 +439,7 @@ def group_cells_into_tables(cells: list[tuple], horizontal_lines: list[tuple] = 
     return tables
 
 
-# بيقسم الـ (glyphs) لحاجتين: جداول (كل جدول قاموس: خانة -> حروفها)، وحروف برا الجداول.
+# Split glyphs into tables and normal text, treating outer frames and single cells as text.
 def split_glyphs_by_table(glyphs: list[dict], page: pymupdf.Page) -> tuple[list[dict], list[dict]]:
     horizontal_lines, vertical_lines = read_table_borders(page)
     cells = {}
@@ -486,14 +448,11 @@ def split_glyphs_by_table(glyphs: list[dict], page: pymupdf.Page) -> tuple[list[
         cells.setdefault(cell, []).append(glyph)
     outside_glyphs = cells.pop(None, [])
 
-    # الخانة اللي جواها خانات تانية مش خانة حقيقية: غالباً إطار حوالين الصفحة أو جدول خارجي،
-    # فالحروف اللي فيها بتتعامل كنص عادي.
     for cell in [cell for cell in cells if any(cell_contains(cell, other) for other in cells)]:
         outside_glyphs += cells.pop(cell)
 
     tables = []
     for table_cells in group_cells_into_tables(list(cells), horizontal_lines):
-        # خانة لوحدها مش جدول (زي مربع حوالين فقرة)، فنعاملها كنص عادي.
         if len(table_cells) < 2:
             outside_glyphs += cells[table_cells[0]]
             continue
@@ -501,7 +460,7 @@ def split_glyphs_by_table(glyphs: list[dict], page: pymupdf.Page) -> tuple[list[
     return tables, outside_glyphs
 
 
-# بيدمج القيم اللي قريبة من بعض في قيمة واحدة (حدود الخانات اللي المفروض تكون على نفس الخط).
+# Merge edge values that are very close.
 def merge_close_values(values: list[float]) -> list[float]:
     merged = []
     for value in sorted(values):
@@ -511,7 +470,7 @@ def merge_close_values(values: list[float]) -> list[float]:
     return merged
 
 
-# بيرجع أرقام الأعمدة (أو الصفوف) اللي الخانة بتغطيها بين حدّين (start, end).
+# Find the rows or columns that a cell covers.
 def find_covered_slots(start: float, end: float, edges: list[float]) -> list[int]:
     tolerance = TABLE_EDGE_MERGE_DISTANCE
     return [
@@ -520,7 +479,7 @@ def find_covered_slots(start: float, end: float, edges: list[float]) -> list[int
     ]
 
 
-# بيرجع (True) لو نص الجدول عربي، يعني أول عمود فيه على اليمين وترتيب الأعمدة لازم يتقلب.
+# Check if the table is Arabic, so its columns must be reversed.
 def is_right_to_left(grid: list[list[str]]) -> bool:
     all_text = "".join(text for row in grid for text in row)
     arabic_count = sum(1 for character in all_text if "؀" <= character <= "ۿ")
@@ -528,7 +487,7 @@ def is_right_to_left(grid: list[list[str]]) -> bool:
     return arabic_count >= latin_count
 
 
-# بيرجع نص نص كل عمود على الصفحة (مكانه الأفقي) بنفس ترتيب الأعمدة اللي فيها كلام في الشبكة.
+# Find the middle of each filled column on the page.
 def find_column_positions(table: dict, grid: list[list[str]]) -> list[float]:
     column_edges = merge_close_values([cell[0] for cell in table] + [cell[2] for cell in table])
     positions = [round((left + right) / 2, 1) for left, right in zip(column_edges, column_edges[1:])]
@@ -537,8 +496,7 @@ def find_column_positions(table: dict, grid: list[list[str]]) -> list[float]:
     return [position for column, position in enumerate(positions) if any(row[column] for row in grid)]
 
 
-# بيبني الجدول كشبكة (صفوف × أعمدة). الخانة المدمجة نصها بيتكرر في كل عمود وصف بتغطيه،
-# علشان كل قيمة تفضل مربوطة بعنوان عمودها (مثلاً الغرامة تحت "للمرة الثانية").
+# Build the table grid, repeating merged cells so each value keeps its column heading.
 def build_table_grid(table: dict) -> list[list[str]]:
     column_edges = merge_close_values([cell[0] for cell in table] + [cell[2] for cell in table])
     row_edges = merge_close_values([cell[1] for cell in table] + [cell[3] for cell in table])
@@ -546,7 +504,6 @@ def build_table_grid(table: dict) -> list[list[str]]:
 
     for cell, cell_glyphs in table.items():
         left, top, right, bottom = cell
-        # بنحتفظ بفواصل السطور هنا، وبتتحول لمسافات لما الخانة تتكتب جوه صف الجدول.
         cell_text = "\n".join(line["text"] for line in build_text_lines(cell_glyphs))
         for row in find_covered_slots(top, bottom, row_edges):
             for column in find_covered_slots(left, right, column_edges):
@@ -555,11 +512,10 @@ def build_table_grid(table: dict) -> list[list[str]]:
     if is_right_to_left(grid):
         grid = [row[::-1] for row in grid]
 
-    # بنشيل الصفوف الفاضية بالكامل (جاية من خطوط زيادة في الرسم).
     return [row for row in grid if any(row)]
 
 
-# بيشيل الأعمدة الفاضية بالكامل (زي الأطراف اللي بتيجي من إطار حوالين الجدول).
+# Remove columns that are fully empty.
 def remove_empty_columns(rows: list[list[str]]) -> list[list[str]]:
     if not rows:
         return rows
@@ -567,25 +523,23 @@ def remove_empty_columns(rows: list[list[str]]) -> list[list[str]]:
     return [[row[column] for column in filled_columns] for row in rows]
 
 
-# بيرجع (True) لو الصف كله خانة واحدة ممدودة على عرض الجدول (زي عنوان الجدول).
+# Check if the row is one cell across the whole table.
 def is_full_width_row(row: list[str]) -> bool:
     return len(set(row)) == 1
 
 
-# بيكتب صف واحد من الجدول بشكل (Markdown).
+# Write one table row as Markdown.
 def format_markdown_row(row: list[str]) -> str:
     cells = [text.replace("\n", " ").replace("|", "\\|") for text in row]
     return "| " + " | ".join(cells) + " |"
 
 
-# بيرجع (True) لو النص رقم بس (زي رقم الصف "12" أو "12.").
+# Check if the text is only a row number.
 def is_row_number(text: str) -> bool:
     return ROW_NUMBER_PATTERN.fullmatch(text.strip()) is not None
 
 
-# بيرجع (True) لو أول صف في الجدول عناوين أعمدة.
-# مش عناوين لو بيبدأ برقم صف، أو لو أول خانة فاضية والصف اللي بعده بيبدأ برقم
-# (ده بقية صف من الصفحة اللي قبلها).
+# Check if the first row is a header and not the rest of a row from the last page.
 def starts_with_header_row(rows: list[list[str]]) -> bool:
     first_cell = rows[0][0]
     if is_row_number(first_cell):
@@ -595,8 +549,7 @@ def starts_with_header_row(rows: list[list[str]]) -> bool:
     return True
 
 
-# بيكتب الشبكة كجدول (Markdown)، وبعد صف العناوين سطر الفاصل (---).
-# الصفوف اللي على عرض الجدول كله في أوله أو آخره (عنوان، أو نص جوه إطار) بتطلع نص عادي.
+# Write the grid as a Markdown table, with full width rows at the ends as plain text.
 def format_table_as_markdown(grid: list[list[str]]) -> str:
     rows = list(grid)
     text_before = []
@@ -610,7 +563,6 @@ def format_table_as_markdown(grid: list[list[str]]) -> str:
     table_lines = []
     for row in rows:
         if is_full_width_row(row):
-            # عنوان فرعي في نص الجدول: بنكتبه مرة واحدة بس في أول خانة.
             row = [row[0]] + [""] * (len(row) - 1)
         table_lines.append(format_markdown_row(row))
         if len(table_lines) == 1 and starts_with_header_row(rows):
@@ -619,7 +571,7 @@ def format_table_as_markdown(grid: list[list[str]]) -> str:
     return "\n".join(text_before + table_lines + text_after)
 
 
-# بيحوّل كل جدول لنص (Markdown)، ومعاه ترتيب أول حرف فيه في الملف علشان يتحط في مكانه.
+# Turn each table into a text block with its writing order.
 def build_table_blocks(tables: list[dict]) -> list[dict]:
     blocks = []
     for table in tables:
@@ -631,7 +583,7 @@ def build_table_blocks(tables: list[dict]) -> list[dict]:
     return blocks
 
 
-# بيقسم البلوكات (بترتيب كتابتها) لمجموعات، ومجموعة جديدة تبدأ لما الكتابة تنط لفوق بعيد.
+# Start a new group when the writing jumps far up.
 def split_at_far_jumps_up(blocks: list[dict]) -> list[list[dict]]:
     groups = []
     for block in blocks:
@@ -641,7 +593,7 @@ def split_at_far_jumps_up(blocks: list[dict]) -> list[list[dict]]:
     return groups
 
 
-# بيحط كل مجموعة اتكتبت متأخر في مكانها: قبل أول سطر تحتها (من غير ما يعدي على الـ footer).
+# Move blocks written late back up to their place, never past the footer.
 def move_late_blocks_up(blocks: list[dict], footer_top: float) -> list[dict]:
     placed_blocks = []
     for group in split_at_far_jumps_up(blocks):
@@ -653,7 +605,7 @@ def move_late_blocks_up(blocks: list[dict], footer_top: float) -> list[dict]:
     return placed_blocks
 
 
-# بيرجع سطور وجداول صفحة واحدة، بترتيب كتابتها في الملف ما عدا البلوك المتأخر.
+# Get the lines and tables of one page in reading order.
 def extract_page_blocks(page: pymupdf.Page) -> list[dict]:
     glyphs = remove_duplicate_glyphs(read_page_glyphs(page))
     tables, outside_glyphs = split_glyphs_by_table(glyphs, page)
@@ -663,18 +615,17 @@ def extract_page_blocks(page: pymupdf.Page) -> list[dict]:
     return move_late_blocks_up(blocks, page.rect.height * FOOTER_ZONE_RATIO)
 
 
-# بيستخرج نص صفحة واحدة.
+# Get the text of one page.
 def extract_page_text(page: pymupdf.Page) -> str:
     return "\n".join(block["text"] for block in extract_page_blocks(page))
 
 
-# بيرجع الحروف الغريبة اللي ظهرت في النص (المفروض تكون فاضية لو الاستخراج سليم).
+# Find characters that should not be in the text.
 def find_unexpected_characters(text: str) -> list[str]:
     return sorted({character for character in text if not ALLOWED_CHARACTERS_PATTERN.fullmatch(character)})
 
 
-# بيرجع أرقام (glyphs) خط (Sakkal Majalla) اللي مش موجودة في الجدول الثابت.
-# دول نصهم جاي من الـ (ToUnicode) اللي ممكن يكون بايظ، فلازم نراجعهم لو ظهروا في ملف جديد.
+# Find Sakkal Majalla glyphs missing from the table, because their text may be wrong.
 def find_unknown_sakkal_glyphs(page: pymupdf.Page) -> set[int]:
     unknown_glyph_ids = set()
     for span in page.get_texttrace():
@@ -686,7 +637,7 @@ def find_unknown_sakkal_glyphs(page: pymupdf.Page) -> set[int]:
     return unknown_glyph_ids
 
 
-# بيستخرج كل صفحات ملف (PDF) واحد.
+# Extract all pages of one PDF.
 def extract_pdf(pdf_path: Path) -> dict:
     with pymupdf.open(pdf_path) as document:
         if document.is_encrypted:
@@ -709,7 +660,7 @@ def extract_pdf(pdf_path: Path) -> dict:
     }
 
 
-# بيحفظ نتيجة الملف كـ (JSON) للـ (pipeline) وكـ (TXT) علشان نراجعه بالعين بسهولة.
+# Save the result as JSON for the pipeline and as TXT for reading.
 def save_extracted_document(document: dict, output_dir: Path) -> Path:
     category_dir = output_dir / document["category"]
     category_dir.mkdir(parents=True, exist_ok=True)
@@ -724,7 +675,7 @@ def save_extracted_document(document: dict, output_dir: Path) -> Path:
     return json_path
 
 
-# بيلف على كل ملفات (PDF) في فولدر الداتا الخام ويستخرجها ويحفظها.
+# Extract and save every PDF in the raw data folder.
 def run_pdf_extraction(raw_data_dir: Path, output_dir: Path) -> None:
     pdf_paths = sorted(raw_data_dir.rglob("*.pdf"))
     if not pdf_paths:

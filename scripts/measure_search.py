@@ -50,7 +50,8 @@ def summarize_times(times: list[dict]) -> dict:
 def measure_search(settings: Settings) -> None:
     questions = load_questions()
     client, open_time = time_call(open_vector_store, settings.index_dir)
-    model, load_time = time_call(load_embedding_model, settings.embedding_model_path, settings.embedding_half_precision)
+    model, load_time = time_call(load_embedding_model, settings.embedding_model_path, settings.embedding_half_precision,
+                                 settings.model_device)
     rounds = [summarize_times([time_question(question, model, client, settings) for question in questions])
               for _ in range(ROUNDS)]
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (1 if sys.platform == "darwin" else 1024)

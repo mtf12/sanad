@@ -118,7 +118,8 @@ def answer_questions(questions: list[dict], path: Path, client, settings: Settin
     remaining = [question for question in questions if question["id"] not in done_ids]
     if not remaining:
         return saved
-    model = load_embedding_model(settings.embedding_model_path, settings.embedding_half_precision)
+    model = load_embedding_model(settings.embedding_model_path, settings.embedding_half_precision,
+                                 settings.model_device)
     reranker = load_search_reranker(settings)
     search_laws(remaining[0]["question"], model, client, settings, top_k=EVAL_TOP_K, reranker=reranker)
     path.parent.mkdir(parents=True, exist_ok=True)

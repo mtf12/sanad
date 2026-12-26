@@ -14,7 +14,7 @@ QUESTIONS = [{"id": f"q{place}", "type": "plain", "question": "ما مدة ال�
               "expected_article_ids": [ARTICLE_ID]} for place in (1, 2)]
 ANSWERED = [understood(), written()]
 LIMIT = [status_error(429)] * 4
-DOWN = [status_error(500)] * 3
+DOWN = [status_error(500)] * 2
 
 
 # Write dicts as a jsonl file.
@@ -115,7 +115,7 @@ def make_record(record_id, status, expected, cited=(), reasons=(), seconds=2.0, 
 # The measures of four records are counted by hand.
 def test_measures():
     records = [
-        make_record("a", "answered", ["x"], cited=["x"], calls=[("main", None), ("gemini-3.5-flash-lite", "{}")]),
+        make_record("a", "answered", ["x"], cited=["x"], calls=[("main", None), ("gemini-3.8-flash", "{}")]),
         make_record("b", "not_found", ["x"], seconds=70),
         make_record("c", "not_found", []),
         make_record("d", "fallback", ["y"], reasons=["first", "second"]),

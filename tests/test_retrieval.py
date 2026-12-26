@@ -1,9 +1,11 @@
 # Test the vector store, the index checks and the search without the real model.
 
 import json
+import sys
 from datetime import date
 from functools import partial
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 from qdrant_client import QdrantClient, models
@@ -114,7 +116,7 @@ def make_build_settings(tmp_path, chunks: list[dict]) -> Settings:
 
 # Run the build with a fake model and return the saved payloads by chunk id.
 def build_with_fake_model(settings: Settings, monkeypatch, model, minutes=None) -> dict[str, dict]:
-    monkeypatch.setattr(build_index, "load_embedding_model", lambda model_path, half_precision: model)
+    monkeypatch.setattr(build_index, "load_embedding_model", lambda model_path, half_precision, device: model)
     build_index.build_index(settings, minutes)
     client = open_vector_store(settings.index_dir)
     points, _ = client.scroll(COLLECTION, limit=100)
@@ -128,7 +130,7 @@ def test_build_index_saves_nothing_of_a_bad_batch(tmp_path, monkeypatch):
     build_with_fake_model(settings, monkeypatch, make_fake_model([1.0] * VECTOR_SIZE))
     make_build_settings(tmp_path, [make_chunk("old"), make_chunk("new")])
     bad_model = make_fake_model([float("nan")] + [0.0] * (VECTOR_SIZE - 1))
-    monkeypatch.setattr(build_index, "load_embedding_model", lambda model_path, half_precision: bad_model)
+    monkeypatch.setattr(build_index, "load_embedding_model", lambda model_path, half_precision, device: bad_model)
     with pytest.raises(ValueError, match="NaN"):
         build_index.build_index(settings)
     client = open_vector_store(settings.index_dir)
@@ -280,6 +282,19 @@ def test_missing_folders_give_clear_errors(tmp_path):
         load_chunks(tmp_path / "chunks")
     with pytest.raises(FileNotFoundError, match="model folder"):
         load_embedding_model(tmp_path / "model")
+
+
+# The device from the settings is the one both local models are loaded on.
+def test_device_setting_reaches_both_loaders(tmp_path, monkeypatch):
+    library = MagicMock()
+    monkeypatch.setitem(sys.modules, "sentence_transformers", library)
+    monkeypatch.setattr(search, "open_vector_store", MagicMock())
+    monkeypatch.setattr(search, "search_laws", lambda *args, **kwargs: [])
+    settings = Settings(embedding_model_path=tmp_path, reranker_model_path=tmp_path, model_device="mps",
+                        rerank_top_n=10)
+    search.run_search("سؤال", settings)
+    assert library.SentenceTransformer.call_args.kwargs["device"] == "mps"
+    assert library.CrossEncoder.call_args.kwargs["device"] == "mps"
 
 
 # Build a chunk as a search list holds it.

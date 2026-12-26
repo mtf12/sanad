@@ -298,7 +298,7 @@ async function answerTurn(turn, question) {
     if (answer.done.conversation_id) sessionStorage.setItem(CONVERSATION_KEY, answer.done.conversation_id);
     await showAnswer(turn, answer, true);
     if (chat.running !== controller) return;
-    openFirstCitation(answer);
+    openFirstCitation(answer)?.then(() => scrollToTurn(turn));
   }
   setRunning(null);
 }
@@ -392,7 +392,7 @@ async function showMessages(conversation) {
   }
   if (!turn) return;
   scrollToTurn(turn);
-  if (last) openFirstCitation(last);
+  if (last) openFirstCitation(last)?.then(() => scrollToTurn(turn));
 }
 
 // Bring back the conversation of this tab after a reload.

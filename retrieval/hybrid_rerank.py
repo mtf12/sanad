@@ -15,14 +15,12 @@ def merge_by_rank(ranked_lists: list[list[dict]], k: int) -> list[dict]:
     return [{**chunks[chunk_id], "score": scores[chunk_id]} for chunk_id in ordered_ids]
 
 
-# Load the local reranker; torch is imported here so the CI can run the tests without it.
-def load_reranker(model_path: Path, half_precision: bool, max_length: int):
+# Load the local reranker; the library is imported here so the CI can run the tests without torch.
+def load_reranker(model_path: Path, half_precision: bool, max_length: int, device: str):
     if not model_path.is_dir():
         raise FileNotFoundError(f"Reranker model folder not found: {model_path}")
-    import torch
     from sentence_transformers import CrossEncoder
 
-    device = "mps" if torch.backends.mps.is_available() else "cpu"
     reranker = CrossEncoder(str(model_path), device=device, local_files_only=True, max_length=max_length)
     return reranker.half() if half_precision else reranker.float()
 

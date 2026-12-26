@@ -103,7 +103,7 @@ def test_one_trace_per_question(langfuse):
                             ["check"]]
     assert all(span.ended for span in walk(trace))
     call = trace.children[0].children[0]
-    assert (call.kind, call.fields["model"]) == ("generation", "gemini-3.8-flash")
+    assert (call.kind, call.fields["model"]) == ("generation", "gemini-3.5-flash-lite")
     assert call.fields["metadata"] == {"thinking_level": "low"}
     assert call.fields["usage_details"] == {"input": 10, "output": 4}
     assert trace.fields["input"] == result["masked_question"]
@@ -112,7 +112,7 @@ def test_one_trace_per_question(langfuse):
     assert (details["status"], details["reason"], details["route"], details["model_calls"]) == \
         ("answered", None, "simple", 2)
     assert details["found_article_ids"] == details["cited_article_ids"] == [ARTICLE_ID]
-    assert details["prompt_versions"] == {"understand": "understand-1", "write": "write-1"}
+    assert details["prompt_versions"] == {"understand": "understand-1", "write": "write-2"}
     assert set(details["seconds"]) == {"understand", "search", "write", "check", "total"}
     assert "ثلاثين يومًا عن كل سنة" not in dump(trace)
 
@@ -147,11 +147,11 @@ def test_refused_question(langfuse):
 
 # A failed try is its own model call, marked with the error and without its message.
 def test_failed_tries(langfuse):
-    ask(FakeClient(understood(), status_error(503), status_error(503), written()))
+    ask(FakeClient(understood(), status_error(503), written()))
     calls = [span for span in walk(langfuse) if span.name == "WrittenAnswer"]
-    assert [call.fields.get("level") for call in calls] == ["ERROR", "ERROR", None]
+    assert [call.fields.get("level") for call in calls] == ["ERROR", None]
     assert calls[0].fields["status_message"] == "InternalServerError status=503"
-    assert calls[2].fields["model"] == "gemini-3.5-flash-lite"
+    assert calls[1].fields["model"] == "gemini-3.8-flash"
     assert "secret body" not in dump(langfuse)
 
 

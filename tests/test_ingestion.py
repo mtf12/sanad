@@ -1,3 +1,5 @@
+# Tests for PDF text extraction and cleaning.
+
 from pathlib import Path
 
 import pymupdf
@@ -44,12 +46,12 @@ from ingestion.pdf_extractor import (
 )
 
 
-# بيعمل (glyph) وهمي للاختبار. الحروف بتترص من الشمال لليمين زي ما بتترسم في الصفحة.
+# Make a fake glyph, with letters placed from left to right.
 def make_glyph(text: str, x0: float, width: float = 5.0, baseline: float = 100.0, order: int = 0) -> dict:
     return {"text": text, "x0": x0, "x1": x0 + width, "baseline": baseline, "size": 16.0, "order": order, "space_before": False, "space_after": False}
 
 
-# بيرص كلمات (بالترتيب المرئي من الشمال لليمين) كـ (glyphs) جنب بعض مع مسافة بين الكلمات.
+# Place words as glyphs in drawing order, with gaps between words.
 def make_visual_line(visual_words: list[list[str]]) -> list[dict]:
     glyphs = []
     x = 0.0
@@ -61,20 +63,20 @@ def make_visual_line(visual_words: list[list[str]]) -> list[dict]:
     return glyphs
 
 
-# التنوين المنفصل بيتحول لعلامة من غير مسافة قبله.
+# A separate tanween becomes a mark with no space before it.
 def test_presentation_forms_become_basic_letters():
     assert normalize_presentation_forms("ﻗﺎﻧﻮن") == "قانون"
     assert normalize_presentation_forms("ﹰ") == "ً"
 
 
-# كشيدة متسجلة غلط كحرف بتطلع (ـ)، ووصلة الرسم اللي مالهاش حرف بتطلع فاضية.
+# A wrong tatweel comes out right, and a join stroke comes out empty.
 def test_sakkal_majalla_glyphs_come_from_fixed_table():
     assert resolve_glyph_text("SakkalMajalla", 1501, "�") == "لم"
     assert resolve_glyph_text("ABCDEF+Sakkal Majalla,Bold", 1356, "ى") == "ـ"
     assert resolve_glyph_text("SakkalMajalla", 1756, " ") == ""
 
 
-# الأقواس بتتحدد من رقم الـ (glyph) مش من النص.
+# Brackets are chosen by glyph number, not by text.
 def test_other_fonts_keep_their_unicode_text():
     assert resolve_glyph_text("ArialMT", 20, "1") == "1"
     assert resolve_glyph_text("TimesNewRomanPS-BoldMT", 11, "(") == ")"
@@ -102,7 +104,7 @@ def test_brackets_around_numbers_come_out_correct():
     assert build_line_text(line) == "المادة (3)"
 
 
-# العلامة موضوعة فوق حرف الألف.
+# The mark is placed above the letter alef.
 def test_diacritic_is_attached_to_the_letter_under_it():
     letters = [make_glyph("ا", 0.0), make_glyph("ت", 5.0)]
     diacritic = make_glyph("ً", 2.0, width=0.0, baseline=91.0)
@@ -111,7 +113,7 @@ def test_diacritic_is_attached_to_the_letter_under_it():
     assert letters[1]["text"] == "ت"
 
 
-# الخطوط الأفقية (x0, x1, y) والرأسية (y0, y1, x).
+# Horizontal lines are (x0, x1, y) and vertical lines are (y0, y1, x).
 def test_glyph_inside_drawn_borders_gets_a_cell():
     horizontal_lines = [(0.0, 100.0, 50.0), (0.0, 100.0, 120.0)]
     vertical_lines = [(50.0, 120.0, 0.0), (50.0, 120.0, 100.0)]
@@ -195,7 +197,7 @@ def test_space_far_from_letter_is_ignored():
     assert not letter["space_before"] and not letter["space_after"]
 
 
-# الكلمتين لازقين في الرسم والمسافة جاية من العلامة بس.
+# The two words touch, and the space comes only from the mark.
 def test_line_text_puts_space_where_it_was_marked():
     line = make_visual_line([["ا", "ن", "ع"], ["ر", "د", "ص"]])
     line[3]["x0"] = line[2]["x1"]
@@ -222,7 +224,7 @@ def test_real_acrobat_pdf_is_extracted_cleanly():
     assert find_unexpected_characters(full_text) == []
 
 
-# بيعمل مستند استخراج وهمي من نصوص الصفحات.
+# Make a fake extracted document from page texts.
 def make_document(page_texts: list[str]) -> dict:
     pages = [{"page_number": number, "text": text} for number, text in enumerate(page_texts, start=1)]
     return {"file_name": "test.pdf", "category": "test", "page_count": len(pages), "pages": pages}
@@ -437,7 +439,7 @@ def test_real_document_structure():
     assert parsed["doc_id"] == "federal-law-1-2018"
 
 
-# اسم القانون بيتجمع من سطرين أو تلاتة ويقف عند "نحن" أو "مجلس الوزراء".
+# The law name is joined from a few lines and stops at "نحن" or "مجلس الوزراء".
 def test_law_name_is_joined_from_the_title_lines():
     assert extract_law_name(["قانون اتحادي رقم (5) لسنة 2001م", "في شأن شبكة", "نحن زايد"]) == "قانون اتحادي رقم (5) لسنة 2001م في شأن شبكة"
     lines = ["قرارمجلس الوزراء رقم (31) لسنة 2015", "بشأن اللائحة", "التنفيذية", "مجلس الوزراء:", "بعد الاطلاع"]
@@ -445,7 +447,7 @@ def test_law_name_is_joined_from_the_title_lines():
     assert extract_law_name([]) is None
 
 
-# السطر اللي هو "|" لوحده ومتكرر في كل الصفحات بيتشال.
+# A lone "|" line repeated on every page is removed.
 def test_lone_pipe_lines_are_removed():
     assert not is_protected_line("|")
     assert is_protected_line("| 1 | نص |")
@@ -453,7 +455,7 @@ def test_lone_pipe_lines_are_removed():
     assert [line["text"] for line in cleaned_lines] == ["نص أول", "نص ثان"]
 
 
-# العنوان المكتوب قبل رقم المادة بيروح للمادة الجديدة.
+# A title above the article number goes to that article.
 def test_title_before_heading_moves_to_the_new_article():
     parsed = parse_lines(["المادة (1)", "نص أول.", "العقوبات", "المادة (2)", "نص ثان."])
     assert [line["text"] for line in parsed["articles"][0]["lines"]] == ["نص أول."]
@@ -461,7 +463,7 @@ def test_title_before_heading_moves_to_the_new_article():
     assert parsed["moved_titles"] == [{"from_number": "1", "to_number": "2", "title": "العقوبات"}]
 
 
-# عنوان على سطرين، ومادة ليها عنوان قبل رقمها وعنوان بعده.
+# Handle a two line title and a title both before and after the number.
 def test_two_line_title_and_article_with_two_titles():
     two_lines = parse_lines(["المادة (1)", "نص أول.", "شروط منح الموافقات", "للأغراض العلاجية", "المادة (2)", "نص ثان."])
     assert two_lines["articles"][1]["title"] == "شروط منح الموافقات للأغراض العلاجية"
@@ -469,7 +471,7 @@ def test_two_line_title_and_article_with_two_titles():
     assert two_titles["articles"][1]["title"] == "الترخيص - شروط الطالب"
 
 
-# مادة من غير سطور، وبند أخير من غير نقطة قبله، مفيش حاجة تتنقل.
+# Nothing moves when no full stop comes before the title.
 def test_nothing_moves_without_a_full_stop_before_the_title():
     assert take_title_before_heading([]) is None
     lines = [{"page_number": 1, "text": "يلتزم بما يأتي:"}, {"page_number": 1, "text": "الإخطار الفوري"}]
@@ -477,7 +479,7 @@ def test_nothing_moves_without_a_full_stop_before_the_title():
     assert len(lines) == 2
 
 
-# سطر العنوان اللي بيبدأ بسنة ما يتشالش حتى لو باقيه زي رأس الصفحة المتكرر.
+# A title line that starts with a year is not removed.
 def test_title_line_starting_with_a_year_is_kept_in_the_law_name():
     header = "بشأن إنشاء المجلس"
     title = f"قرار مجلس الوزراء رقم (26) لسنة 2023 بشأن قرار لسنة\n2017 {header}\nنحن."
@@ -486,7 +488,7 @@ def test_title_line_starting_with_a_year_is_kept_in_the_law_name():
     assert extract_law_name([line["text"] for line in cleaned_lines]).endswith(f"لسنة 2017 {header}")
 
 
-# رقم الصفحة (لحد 3 أرقام) لسه بيتشال من طرف رأس الصفحة، والسنة لأ.
+# A page number at the edge is removed, but a year is kept.
 def test_page_number_at_the_edge_is_still_removed():
     assert remove_page_number_from_edges("رأس الصفحة 125") == "رأس الصفحة"
     assert remove_page_number_from_edges("7 رأس الصفحة") == "رأس الصفحة"
@@ -495,7 +497,7 @@ def test_page_number_at_the_edge_is_still_removed():
     assert len(stats["removed_lines"]) == 3 and len(cleaned_lines) == 3
 
 
-# الكلمة اللازقة بتتفصل والكلمة المتقسمة بتتجمع، وبيتعدوا، والتشكيل ما بيتغيرش.
+# Glued and split words are fixed and counted, and marks do not change.
 def test_glued_and_split_words_are_corrected_and_counted():
     cleaned_lines, stats = clean_document(make_document(["يُنشر قرارمجلس في المو اقع.\nالمو افق: 24 / مايو / 2023م"]))
     assert [line["text"] for line in cleaned_lines] == ["يُنشر قرار مجلس في المواقع.", "الموافق: 24 / مايو / 2023م"]
@@ -503,7 +505,7 @@ def test_glued_and_split_words_are_corrected_and_counted():
     assert extract_issue_date([cleaned_lines[1]["text"]]) == "2023-05-24"
 
 
-# كل تصحيح في القايمة بيحوّل الشكل الغلط للشكل الصح.
+# Each fix in the list turns the wrong form into the right one.
 @pytest.mark.parametrize("wrong, right", [
     ("قرارمجلس", "قرار مجلس"),
     ("إصدارالتراخيص", "إصدار التراخيص"),
@@ -562,18 +564,18 @@ def test_each_spacing_correction(wrong, right):
     assert fix_spacing_errors(wrong)[0] == right
 
 
-# السطر العادي، والكلمة اللي جزء من كلمة أطول، ما بيتغيروش.
+# Normal lines and longer words are not changed.
 @pytest.mark.parametrize("text", ["يعتمد مجلس الوزراء الموعد القادم.", "وقرارمجلس", "قرارمجلسُ", "المو افقون"])
 def test_normal_words_are_not_changed(text):
     assert fix_spacing_errors(text) == (text, {})
 
 
-# بيعمل بلوكات نصية وهمية بترتيب كتابتها: كل واحد (النص، ارتفاعه في الصفحة).
+# Make fake blocks in writing order, each with a text and a height.
 def make_blocks(items: list[tuple[str, float]]) -> list[dict]:
     return [{"order": order, "text": text, "baseline": baseline, "size": 16.0} for order, (text, baseline) in enumerate(items)]
 
 
-# البلوك اللي اتكتب آخر حاجة ومكانه أعلى بيرجع مكانه، والـ (footer) مكانه ما بيتغيرش.
+# A block written late moves back up, and the footer stays.
 @pytest.mark.parametrize("written, expected", [
     ([("footer", 900), ("1", 100), ("3", 500), ("4", 800), ("2", 300)], ["footer", "1", "2", "3", "4"]),
     ([("footer", 900), ("2", 600), ("3", 800), ("1", 100), ("1b", 130)], ["footer", "1", "1b", "2", "3"]),
@@ -582,14 +584,14 @@ def test_late_block_returns_to_its_place(written, expected):
     assert [block["text"] for block in move_late_blocks_up(make_blocks(written), 850)] == expected
 
 
-# صفحة التعريفات بعمودين (نط لفوق كام سطر بس) بتفضل بنفس ترتيبها.
+# Two column pages with small jumps up keep their order.
 def test_two_column_definitions_keep_their_order():
     blocks = make_blocks([("مصطلح 1", 100), ("تعريف 1", 100), ("تكملة 1", 170), ("مصطلح 2", 200), ("تعريف 2", 200),
                           ("مصطلح 3", 290), ("سطر 2", 310), ("تعريف 3", 250)])
     assert move_late_blocks_up(blocks, 850) == blocks
 
 
-# الرقم المقلوب بيتصلح بعد "المادة" بس.
+# A reversed number is fixed only after "المادة".
 def test_reversed_article_number_is_fixed_only_after_the_article_word():
     assert fix_reversed_article_numbers("من المادة ( 7 1 ) .") == "من المادة (17) ."
     assert fix_reversed_article_numbers("المادة (7 1 ).") == "المادة (17)."
@@ -597,7 +599,7 @@ def test_reversed_article_number_is_fixed_only_after_the_article_word():
     assert fix_reversed_article_numbers("المادة (71)") == "المادة (71)"
 
 
-# بيعمل صفحة (PDF) صغيرة في الذاكرة ويكتب فيها الكلمات بالترتيب: كل واحدة (النص، مكانها الأفقي، ارتفاعها).
+# Make a small PDF page in memory with words at given places.
 def make_pdf_page(words: list[tuple[str, float, float]]) -> pymupdf.Page:
     page = pymupdf.open().new_page()
     for text, x, y in words:
@@ -605,13 +607,13 @@ def make_pdf_page(words: list[tuple[str, float, float]]) -> pymupdf.Page:
     return page
 
 
-# استخراج الصفحة بيرجّع البلوك اللي اتكتب متأخر لمكانه.
+# Page extraction moves a late block back to its place.
 def test_extract_page_text_moves_a_late_block_up():
     page = make_pdf_page([("first", 100, 100), ("third", 100, 600), ("second", 100, 300)])
     assert extract_page_text(page) == "first\nsecond\nthird"
 
 
-# صفحة العمودين بتطلع من الاستخراج بترتيب كتابتها مش بترتيبها الرأسي.
+# A two column page keeps its writing order, not its height order.
 def test_extract_page_text_keeps_two_column_order():
     page = make_pdf_page([("termone", 400, 100), ("defone", 100, 100), ("more", 100, 120),
                           ("deftwo", 100, 200), ("defthree", 100, 220), ("termtwo", 400, 200)])

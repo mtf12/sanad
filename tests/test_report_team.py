@@ -136,7 +136,7 @@ def test_time_limit(monkeypatch, seconds, calls, status):
                         reviewed())
     result = ask(client)
     assert (result["status"], result["model_calls"]) == (status, calls)
-    assert all(call["timeout"] <= 30 for call in client.calls)
+    assert all(call["timeout"] <= 20 for call in client.calls)
 
 
 # Ten questions of the researcher are cut to four.
@@ -168,7 +168,7 @@ def test_long_research_question_is_cut():
 @pytest.mark.parametrize("member", [1, 2])
 def test_failing_researcher_or_analyst(member):
     client, library = make_client(written(), reviewed()), FakeLibrary()
-    client.outcomes[member:member + 1] = ["not json"] * 3
+    client.outcomes[member:member + 1] = ["not json"] * 2
     result = ask(client, library=library)
     assert result["status"] == "answered"
     assert len(library.searches) == (1 if member == 1 else 2)
@@ -176,8 +176,8 @@ def test_failing_researcher_or_analyst(member):
 
 # A writer with no draft gives the fixed sentence; a failed reviewer or correction keeps the draft.
 @pytest.mark.parametrize("after_analyst, status", [
-    (["not json"] * 3, "fallback"), ([written()] + ["not json"] * 3, "answered"),
-    ([written(), reviewed(False)] + ["not json"] * 3, "answered")])
+    (["not json"] * 2, "fallback"), ([written()] + ["not json"] * 2, "answered"),
+    ([written(), reviewed(False)] + ["not json"] * 2, "answered")])
 def test_failing_writer_or_reviewer(after_analyst, status):
     result = ask(make_client(*after_analyst))
     assert result["status"] == status
@@ -233,6 +233,6 @@ def test_big_request_evaluation(tmp_path, monkeypatch, capsys):
 def test_cut_short_answer_is_not_saved():
     request = {"id": "b01", "type": "comparison", "question": QUESTION, "expected_article_ids": [ARTICLE_ID]}
     library = FakeLibrary()
-    client = make_client(written(), *[status_error(503)] * 3)
+    client = make_client(written(), *[status_error(503)] * 2)
     assert run_answer_eval.run_answer(request, client, Settings(_env_file=None), library.search,
                                       library.look_up) is None

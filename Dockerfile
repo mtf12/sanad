@@ -12,10 +12,6 @@ ENV LAWS_DATA_DIR=/data/laws \
     EMBEDDING_MODEL_PATH=/models/bge-m3 \
     RERANKER_MODEL_PATH=/models/bge-reranker-v2-m3
 
-# Full precision: on a CPU, half precision was much slower.
-ENV EMBEDDING_HALF_PRECISION=false \
-    RERANKER_HALF_PRECISION=false
-
 WORKDIR /app
 RUN useradd --create-home --uid 10001 sanad
 

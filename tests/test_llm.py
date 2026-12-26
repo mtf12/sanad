@@ -13,7 +13,7 @@ from model.authorities import pick_authority
 from model.llm_client import (CallCounter, LlmError, LlmLimitError, LlmNoKeyError, create_gemini_client,
                               generate_json)
 
-MAIN, SPARE = "gemini-3.8-flash", "gemini-3.5-flash-lite"
+MAIN, SPARE = "gemini-3.5-flash-lite", "gemini-3.8-flash"
 REQUEST = httpx.Request("POST", "http://test")
 
 
@@ -58,38 +58,67 @@ def test_successful_call():
     assert (result["model"], result["calls"], result["input_tokens"], result["output_tokens"],
             result["thought_tokens"]) == (MAIN, 1, 10, 4, 0)
     request = client.calls[0]
-    assert request["store"] is False and request["timeout"] == 30
+    assert request["store"] is False and request["timeout"] == 20
     assert request["generation_config"] == {"thinking_level": "low"}
     assert request["response_format"]["schema"] == {"type": "object"}
     assert not {"temperature", "top_p", "top_k"} & request.keys()
 
 
-# One failure is retried on the main model, two go to the spare.
-@pytest.mark.parametrize("failure", [status_error(503), APITimeoutError(REQUEST), "not json", "[1]", None])
-def test_retry_then_spare(failure):
+# Any failure of the main model goes to the spare at once.
+@pytest.mark.parametrize("failure", [status_error(503), status_error(429), APITimeoutError(REQUEST), "not json",
+                                     "[1]", None])
+def test_failure_goes_to_spare(failure):
     client = FakeClient(failure, "{}")
-    assert ask(client)["model"] == MAIN
-    client = FakeClient(failure, failure, "{}")
     result = ask(client)
-    assert (result["model"], result["calls"]) == (SPARE, 3)
+    assert (result["model"], result["calls"]) == (SPARE, 2)
+    assert [call["model"] for call in client.calls] == [MAIN, SPARE]
 
 
-# When every attempt fails the error is clear and the counter has all calls.
+# When both models fail the error is clear and the counter has both calls.
 def test_all_attempts_fail():
     counter = CallCounter()
     with pytest.raises(LlmError, match="InternalServerError"):
-        ask(FakeClient(*[status_error(500)] * 3), counter=counter)
-    assert counter.calls == 3
+        ask(FakeClient(*[status_error(500)] * 2), counter=counter)
+    assert counter.calls == 2
 
 
-# A limit goes to the spare at once, and a limit there is reported as the limit.
-def test_limit_is_not_retried():
-    client = FakeClient(status_error(429), "{}")
-    assert ask(client)["model"] == SPARE
-    client = FakeClient(status_error(429), status_error(429))
+# A limit on the last model is reported as the limit, and a limit only on the main one is not.
+def test_final_limit():
     with pytest.raises(LlmLimitError):
-        ask(client)
+        ask(FakeClient(status_error(429), status_error(429)))
+    with pytest.raises(LlmError) as raised:
+        ask(FakeClient(status_error(429), status_error(500)))
+    assert not isinstance(raised.value, LlmLimitError)
+
+
+# A client on a fake clock: a timed out call takes its whole time limit, any other failure takes no time.
+class ClockClient(FakeClient):
+    def __init__(self, monkeypatch, *outcomes):
+        super().__init__(*outcomes)
+        self.now = 1000.0
+        monkeypatch.setattr(time, "monotonic", lambda: self.now)
+
+    # Move the clock on a time out, then answer.
+    def create(self, **request):
+        if isinstance(self.outcomes[0], APITimeoutError):
+            self.now += request["timeout"]
+        return super().create(**request)
+
+
+# A hanging main model leaves the spare time, and a fast failure leaves it almost all of it.
+@pytest.mark.parametrize("failure, seconds, timeouts", [
+    (APITimeoutError(REQUEST), 10, [5, 5]),
+    (APITimeoutError(REQUEST), 60, [20, 20]),
+    (APITimeoutError(REQUEST), 30, [15, 15]),
+    (status_error(503), 10, [5, 10]),
+    (status_error(503), 60, [20, 20]),
+    (status_error(503), 30, [15, 20]),
+])
+def test_time_of_each_model(monkeypatch, failure, seconds, timeouts):
+    client = ClockClient(monkeypatch, failure, "{}")
+    assert ask(client, seconds=seconds)["model"] == SPARE
     assert [call["model"] for call in client.calls] == [MAIN, SPARE]
+    assert [call["timeout"] for call in client.calls] == timeouts
 
 
 # The counter adds up across the calls of one question.
@@ -107,7 +136,7 @@ def test_deadline():
         ask(client, seconds=-1)
     assert client.calls == []
     ask(client, seconds=5)
-    assert 0 < client.calls[0]["timeout"] <= 5
+    assert 0 < client.calls[0]["timeout"] <= 2.5
 
 
 # Without a key there is a clear error, and a real client is made with one.
@@ -124,7 +153,7 @@ def test_key():
 def test_nothing_sensitive_is_logged(caplog):
     caplog.set_level(logging.DEBUG)
     with pytest.raises(LlmError) as raised:
-        ask(FakeClient(status_error(500), "جواب سري", status_error(400)))
+        ask(FakeClient("جواب سري", status_error(400)))
     seen = caplog.text + str(raised.value)
     assert "Gemini call failed" in seen
     assert not any(secret in seen for secret in ["سؤال سري", "جواب سري", "secret body"])

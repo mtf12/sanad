@@ -23,7 +23,7 @@ def pick_sample(chunks: list[dict], size: int) -> list[dict]:
 def embed_with_precision(texts: list[str], settings: Settings, half_precision: bool) -> tuple[list, float]:
     import torch
 
-    model = load_embedding_model(settings.embedding_model_path, half_precision)
+    model = load_embedding_model(settings.embedding_model_path, half_precision, device="mps")
     embed_texts(model, texts[:settings.embedding_batch_size], settings.embedding_batch_size)
     start_time = time.perf_counter()
     vectors = embed_texts(model, texts, settings.embedding_batch_size)

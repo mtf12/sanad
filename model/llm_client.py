@@ -1,4 +1,4 @@
-# The only file that calls Gemini: time limit, one retry, the spare model, the deadline and the call count.
+# The only file that calls Gemini: time limit, the spare model, the deadline and the call count.
 
 import json
 import logging
@@ -51,9 +51,9 @@ def create_gemini_client(settings: Settings) -> genai.Client:
     return genai.Client(api_key=api_key, http_options=types.HttpOptions(retry_options=no_retries))
 
 
-# List the models to try in order: the main one with its retries, then the spare once.
-def plan_attempts(settings: Settings) -> list[str]:
-    return [settings.llm_model] * (1 + settings.llm_retries) + [settings.llm_spare_model]
+# List the models to try in order, each with the most of the remaining time it may use.
+def plan_attempts(settings: Settings) -> list[tuple[str, float]]:
+    return [(settings.llm_model, 0.5), (settings.llm_spare_model, 1.0)]
 
 
 # Make one call and read its JSON answer and token numbers.
@@ -88,10 +88,8 @@ def generate_json(client, settings: Settings, prompt: str, system_text: str, sch
         raise LlmNoKeyError("GEMINI_API_KEY is not set in .env")
     counter = counter or CallCounter()
     started, calls_before = time.monotonic(), counter.calls
-    limited_models, last_error = set(), None
-    for model in plan_attempts(settings):
-        if model in limited_models:
-            continue
+    last_error = None
+    for model, time_share in plan_attempts(settings):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise LlmError("The deadline of the question passed")
@@ -102,15 +100,12 @@ def generate_json(client, settings: Settings, prompt: str, system_text: str, sch
                         metadata={"thinking_level": thinking_level}) as call:
             try:
                 result = call_model(client, model, prompt, system_text, schema, thinking_level,
-                                    min(settings.llm_timeout_seconds, remaining))
+                                    min(settings.llm_timeout_seconds, remaining * time_share))
             except (APIError, ValueError) as error:
                 record_failed_call(call, error)
                 last_error = error
-                status = getattr(error, "status_code", None)
-                if status == 429:
-                    limited_models.add(model)
                 logger.warning("Gemini call failed: model=%s error=%s status=%s", model, type(error).__name__,
-                               status)
+                               getattr(error, "status_code", None))
                 continue
             record_usage(call, result)
         return {**result, "calls": counter.calls - calls_before, "seconds": time.monotonic() - started}

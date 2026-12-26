@@ -91,7 +91,7 @@ def test_answered():
     assert set(result["seconds"]) == {*stages, "total"}
     assert library.searches == [("ما مدة الإجازة السنوية؟", False)]
     assert [call["generation_config"]["thinking_level"] for call in client.calls] == ["low", "medium"]
-    assert result["prompt_versions"] == {"understand": "understand-1", "write": "write-1"}
+    assert result["prompt_versions"] == {"understand": "understand-1", "write": "write-2"}
 
 
 # Without a key the user gets the fixed sentence and the found articles.
@@ -102,7 +102,7 @@ def test_no_key():
 
 
 # Understanding fails, by an error or a wrong shape, and the original question is still answered.
-@pytest.mark.parametrize("failures", [[status_error(500)] * 3, [APITimeoutError(REQUEST)] * 3, ['{"language": "ar"}']])
+@pytest.mark.parametrize("failures", [[status_error(500)] * 2, [APITimeoutError(REQUEST)] * 2, ['{"language": "ar"}']])
 def test_understanding_failure_still_answers(failures):
     library = FakeLibrary()
     result = ask(FakeClient(*failures, written()), question="كم الإجازة يا جماعة؟", library=library)
@@ -112,11 +112,11 @@ def test_understanding_failure_still_answers(failures):
 
 # The writer failing, a limit and a rejected answer all give the fixed sentence with the articles.
 @pytest.mark.parametrize("outcomes, reason", [
-    ([status_error(500)] * 3, "llm_failed"),
+    ([status_error(500)] * 2, "llm_failed"),
     ([status_error(429)] * 2, "limit"),
     (['{"found": true}'], "llm_failed"),
     ([written("الإجازة 45 يومًا.")] * 2, "rejected"),
-    ([written("الإجازة 45 يومًا."), *[status_error(500)] * 3], "llm_failed"),
+    ([written("الإجازة 45 يومًا."), *[status_error(500)] * 2], "llm_failed"),
 ])
 def test_writer_fallbacks(outcomes, reason):
     result = ask(FakeClient(understood(), *outcomes))
@@ -157,7 +157,7 @@ def test_deadline():
 def test_understanding_time_limit():
     client = FakeClient(understood(), written())
     ask(client)
-    assert client.calls[0]["timeout"] <= 10 < client.calls[1]["timeout"]
+    assert client.calls[0]["timeout"] <= 5 < 10 < client.calls[1]["timeout"]
 
 
 # Greeting and out of scope get a fixed reply with one call and no search.
@@ -339,7 +339,7 @@ def test_find_clause_line(clause, line):
 
 
 # The terminal prints the law, the article number, the link and the notice.
-@pytest.mark.parametrize("outcomes", [[understood(), written()], [understood(), *[status_error(500)] * 3]])
+@pytest.mark.parametrize("outcomes", [[understood(), written()], [understood(), *[status_error(500)] * 2]])
 def test_print_answer(outcomes, capsys):
     print_answer(ask(FakeClient(*outcomes)))
     printed = capsys.readouterr().out

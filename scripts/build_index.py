@@ -90,7 +90,8 @@ def embed_pending_chunks(client, settings: Settings, pending: list[dict], averag
                          deadline: float) -> int:
     if not pending:
         return 0
-    model = load_embedding_model(settings.embedding_model_path, settings.embedding_half_precision)
+    model = load_embedding_model(settings.embedding_model_path, settings.embedding_half_precision,
+                                 settings.model_device)
     pending = sorted(pending, key=lambda chunk: chunk["token_count"])
     longest_input = find_longest_input(model, [chunk["search_text"] for chunk in pending])
     print(f"device: {model.device} | batch size: {settings.embedding_batch_size}"

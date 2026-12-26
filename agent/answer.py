@@ -225,7 +225,8 @@ def load_library(settings: Settings) -> tuple:
     client = open_vector_store(settings.index_dir)
     if not client.collection_exists(settings.collection_name):
         raise RuntimeError("No index found. Run first: python -m scripts.build_index")
-    model = load_embedding_model(settings.embedding_model_path, settings.embedding_half_precision)
+    model = load_embedding_model(settings.embedding_model_path, settings.embedding_half_precision,
+                                 settings.model_device)
     reranker = load_search_reranker(settings)
     tokenizer = load_tokenizer(settings.embedding_model_path)
 

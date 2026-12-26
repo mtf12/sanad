@@ -139,14 +139,14 @@ def test_slow_search_passes_the_deadline():
     assert result["found_articles"]
 
 
-# The real Gemini library with no network raises the error the client expects, after three calls.
+# The real Gemini library with no network raises the error the client expects, after two calls.
 def test_real_library_without_network():
     options = types.HttpOptions(base_url="http://127.0.0.1:9", retry_options=types.HttpRetryOptions(attempts=1))
     client, counter = genai.Client(api_key="fake", http_options=options), CallCounter()
     with pytest.raises(LlmError):
         generate_json(client, Settings(_env_file=None), "p", "s", {"type": "object"}, "low", time.monotonic() + 20,
                       counter)
-    assert counter.calls == 3
+    assert counter.calls == 2
 
 
 # A finished follow-up run makes no model call the second time.

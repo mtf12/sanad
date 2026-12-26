@@ -6,14 +6,12 @@ from pathlib import Path
 MAX_SEQUENCE_LENGTH = 1024
 
 
-# Load the local model; torch is imported here so the CI can run the tests without it.
-def load_embedding_model(model_path: Path, half_precision: bool = False):
+# Load the local model; the library is imported here so the CI can run the tests without torch.
+def load_embedding_model(model_path: Path, half_precision: bool = False, device: str = "cpu"):
     if not model_path.is_dir():
         raise FileNotFoundError(f"Embedding model folder not found: {model_path}")
-    import torch
     from sentence_transformers import SentenceTransformer
 
-    device = "mps" if torch.backends.mps.is_available() else "cpu"
     model = SentenceTransformer(str(model_path), device=device, local_files_only=True)
     model.max_seq_length = MAX_SEQUENCE_LENGTH
     return model.half() if half_precision else model.float()
