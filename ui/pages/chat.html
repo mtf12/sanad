@@ -1,0 +1,43 @@
+<!doctype html>
+<!-- Chat page, new question (Arabic): the markup of the approved design. -->
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>سند — سؤال جديد</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/assets/fonts/fonts.css">
+<link rel="stylesheet" href="/assets/css/base.css">
+<link rel="stylesheet" href="/assets/css/chat.css">
+<link rel="expect" href="#page-end" blocking="render">
+<script src="/assets/js/common.js"></script>
+</head>
+<body>
+<div class="sanad"><div class="chat light" dir="rtl" style="font-family: 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif"><div class="app"><main>
+<div class="bartop"><nav class="nav" aria-label="التنقل الرئيسي">
+<div class="pill"><a class="logo" href="/" aria-label="سند، الصفحة الرئيسية"><span class="mark"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26"><g fill="#16211F"><rect x="18.4" y="3" width="4.6" height="20" rx="1.4"></rect><rect x="12.4" y="6" width="4.6" height="17" rx="1.4"></rect><rect x="4.6" y="5.4" width="4.6" height="18" rx="1.4" transform="rotate(-17 6.9 23)"></rect></g></svg></span><span class="d brand" style="font-size: 30px; line-height: 1; font-weight: 600">سند</span></a>
+<div class="links"><a href="/library">مكتبة القوانين</a></div>
+<a class="p lang" href="/en/chat" lang="en" aria-label="English">EN</a></div>
+<div class="side"><button class="p quiet round theme" type="button" aria-label="المظهر الداكن"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16.8 12.2A7.2 7.2 0 0 1 7.8 3.2a7.2 7.2 0 1 0 9 9z"></path></svg></button><button class="p quiet fresh" type="button">سؤال جديد</button><button class="p burger" type="button" aria-expanded="false" aria-label="فتح القائمة"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path class="bars" d="M3 7h14M3 13h14"></path><path class="cross" d="M5 5l10 10M15 5L5 15"></path></svg></button></div>
+<div class="menu" hidden><a href="/library">مكتبة القوانين</a><button class="only theme-row" type="button">المظهر الداكن</button><a href="/en/chat" lang="en">English</a></div>
+</nav></div>
+<div class="talk">
+<div class="hello">
+<div><h1 class="d">ما الذي تريد <span class="r">معرفته؟</span></h1><p>اكتب سؤالك بالعربية أو بالإنجليزية. يأتيك الجواب ومعه المادة التي أُخذ منها.</p></div>
+<div class="tries" role="group" aria-label="أسئلة للتجربة"><button class="p try" type="button" style="--spine: #7A3A3D">كم يومًا من الإجازة السنوية أستحق؟</button><button class="p try" type="button" style="--spine: #5A6041">ما أقصى مدة لفترة التجربة؟</button><button class="p try" type="button" style="--spine: #4F6A93">كم مدة إنذار إنهاء العقد؟</button><button class="p try" type="button" style="--spine: #C4822F">كم يُزاد أجر الساعات الإضافية؟</button></div>
+</div>
+<div class="thread" aria-live="polite"></div>
+</div>
+<div class="foot"><div style="max-width: 700px; margin: 0 auto">
+<form class="bar" aria-label="اسأل">
+<label for="ask" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">سؤالك</label>
+<textarea id="ask" rows="1" enterkeyhint="send" placeholder="اكتب سؤالك هنا"></textarea>
+<button class="p go" type="submit" aria-label="إرسال السؤال" aria-disabled="true"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11H4M10 5l-6 6 6 6"></path></svg></button>
+</form>
+<p class="legal">للمعرفة العامة وليس استشارة قانونية. راجع النص الرسمي قبل أي قرار.</p>
+</div></div>
+</main></div></div></div>
+<script src="/assets/js/chat.js"></script>
+<div id="page-end"></div>
+</body>
+</html>

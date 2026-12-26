@@ -1,0 +1,30 @@
+/* Styles of the library page only. */
+.sanad .head{position:relative;overflow:hidden;container-type:inline-size}
+.sanad .title{position:absolute;z-index:3;top:clamp(92px,7cqw,120px);right:0;left:0;margin:0;text-align:center;color:#fff;font-size:clamp(44px, 5.6cqw, 84px);line-height:1;pointer-events:none}
+.sanad .wrap{position:relative;overflow:hidden;overflow:clip}
+.sanad .strip{position:relative;width:105%;margin-left:-3.5%;margin-right:-1.5%;aspect-ratio:1440/700;min-height:490px;container-type:inline-size}
+.sanad .scene{position:absolute;left:0;bottom:0;width:100%;aspect-ratio:1440/1020;background-image:url(../images/shelf.webp);background-size:100% 100%;view-transition-name:shelf}
+.sanad .title{view-transition-name:title}
+.sanad main{view-transition-name:list}
+.sanad .bk[aria-pressed=true]{--p:1;transition-duration:480ms}
+.sanad .bk[aria-pressed=true] .hit{padding-top:1.806cqw;z-index:calc(20 + var(--z))}
+.sanad .bk[aria-pressed=true] + .bk .pair b{opacity:1;transition-duration:110ms;transition-delay:0s}
+.sanad .bk[aria-pressed=true] .rib{opacity:1;transition:opacity 260ms ease 160ms}
+.sanad .t tbody tr{transition:opacity 260ms ease}
+@starting-style{.sanad .t tbody tr{opacity:0}}
+.sanad .t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;text-align:start;table-layout:fixed}
+.sanad .t th{font-size:15px;font-weight:500;color:#55605D;padding:0 14px 14px;border-bottom:1px solid #C9D0CA;text-align:start}
+.sanad .t td{padding:18px 14px;border-bottom:1px solid #E4E7E2;vertical-align:middle;transition:background-color 120ms ease}
+.sanad .t th:first-child,.sanad .t td:first-child{padding-inline-start:0}
+.sanad .t .name{display:flex;align-items:center;gap:18px}
+.sanad .t strong{display:block;font-family:'Markazi Text','Noto Naskh Arabic',serif;font-size:27px;line-height:1.25;font-weight:500}
+.sanad .find{display:flex;align-items:center;gap:12px;width:min(420px,100%);box-sizing:border-box;background:#F2F3F0;border-radius:999px;padding-block:4px;padding-inline:22px 6px}
+.sanad .find:focus-within{outline:3px solid #9C8AE0;outline-offset:2px}
+.sanad .find input{flex:1;min-width:0;min-height:48px;border:0;outline:0;background:transparent;font:inherit;color:#16211F;appearance:none}
+.sanad .find input::-webkit-search-cancel-button{display:none}
+.sanad .x{width:44px;height:44px;flex:none;border-radius:50%;background:none;display:grid;place-items:center;padding:0}
+.sanad .outline{background:none;border:1.5px solid #16211F;border-radius:999px;min-height:52px;padding:0 30px;font-size:16px;font-weight:600}
+@media(hover:hover) and (pointer:fine){.sanad .bk:is(:hover,:focus-visible){--p:1;transition-duration:480ms}.sanad .bk:is(:hover,:focus-visible) .hit{padding-top:1.806cqw;z-index:calc(20 + var(--z))}.sanad .bk:is(:hover,:focus-visible) + .bk .pair b{opacity:1;transition-duration:110ms;transition-delay:0s}.sanad .solid:hover{background-color:#D9CFF8}.sanad .menu a:hover,.sanad .menu button:hover{background:#F2F3F0}.sanad .lang:hover,.sanad .quiet:hover{background-color:#E6E8E3}.sanad .t tbody tr:hover td{background:#F5F4FB}.sanad .outline:hover{background:#F2F3F0}.sanad .x:hover{background:#E6E8E3}}
+@media(max-width:900px){.sanad .wrap{overflow-x:auto;overflow-y:hidden;scrollbar-width:none}.sanad .wrap::-webkit-scrollbar{display:none}.sanad .strip{width:1150px;margin:0;aspect-ratio:1150/532}.sanad .t .n{display:none}.sanad .t strong{font-size:24px}}
+@media(max-width:520px){.sanad .t .name{gap:14px}}
+@media(prefers-reduced-motion:reduce){.sanad .bk,.sanad .rib,.sanad .t tbody tr{transition:none}}

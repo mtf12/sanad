@@ -12,4 +12,7 @@ dependencies = [
     "torch==2.15.0",
     "qdrant-client==1.21.0",
     "beautifulsoup4==4.15.0",
+    "fastapi==0.168.5",
+    "uvicorn==0.58.0",
+    "httpx==0.29.0",
 ]
