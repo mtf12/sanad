@@ -67,6 +67,19 @@ class Settings(BaseSettings):  # يعرّف كلاس (Settings) وارثاً م�
     follow_up_messages: int = 3  # يحدد عدد الرسايل القديمة اللي بتتبعت مع سؤال المتابعة
     follow_up_max_words: int = 4  # السؤال اللي كلماته قد كده أو أقل يتحسب سؤال متابعة
     answer_rewrites: int = 1  # يحدد عدد مرات إعادة الكتابة بعد رفض الفحص
+    database_url: SecretStr = SecretStr("")  # عنوان (PostgreSQL) من (.env)، ولو فاضي المحادثات في الذاكرة وتضيع مع القفل
+    load_models: bool = True  # يحمّل الفهرس والموديلات مع بداية السيرفر، وقفله لشغل الصفحات والاختبارات
+    cookie_secure: bool = True  # علامة (Secure) على (cookie) الجلسة، وتتقفل بس للتجربة على (http) في (Safari)
+    ip_hash_salt: SecretStr = SecretStr("")  # سر (hash) عنوان الـ (IP)، ولو فاضي بيتعمل واحد عشوائي كل تشغيل
+    trusted_proxies: list[str] = []  # عناوين الـ (proxy) بتاعنا، ومنها بس بنصدق (X-Forwarded-For)
+    session_questions_per_minute: int = 10  # أقصى أسئلة للجلسة في الدقيقة
+    ip_questions_per_minute: int = 30  # أقصى أسئلة لعنوان الـ (IP) في الدقيقة
+    session_big_requests_per_day: int = 3  # أقصى طلبات كبيرة للجلسة في اليوم
+    daily_question_limit: int = 200  # أقصى أسئلة للكل في اليوم، رقم حذر لحد ما نعرف الحد المجاني الحقيقي
+    ip_daily_share: float = 0.1  # أقصى نصيب لعنوان (IP) واحد من الحد اليومي
+    ask_max_waiting: int = 2  # أقصى أسئلة مستنية ورا السؤال اللي بيتجاوب
+    ask_ping_seconds: float = 5  # كل كام ثانية سكوت نبعت (ping)
+    max_request_bytes: int = 100_000  # أقصى حجم لجسم الطلب بالبايت
 
 
 # دالة تنشئ وترجع نسخة جاهزة من إعدادات المشروع (Settings)

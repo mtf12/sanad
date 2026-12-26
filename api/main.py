@@ -1,15 +1,22 @@
-# Build the web app: load the law library once, then serve the API, the pages and their files.
+# Build the web app: load the law library, the store and the models once, then serve the API and the pages.
 
 import json
 import logging
+import threading
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from agent.answer import load_library as load_search_library, load_llm_client
+from api.ask import router as ask_router
+from api.auth import load_ip_salt
 from api.routes import router
-from config.settings import BASE_DIR, get_settings
+from config.logging import setup_logging
+from config.settings import BASE_DIR, Settings, get_settings
+from database import connection, memory_store
 from ingestion.site_reader import build_short_name
 
 # Folder of the style, script, font and picture files of the website.
@@ -57,12 +64,57 @@ def load_library(laws_dir: Path, stopped_path: Path) -> dict:
     return {"laws": summaries, "by_id": {law["doc_id"]: law for law in summaries}, "files": law_files}
 
 
+# Choose PostgreSQL when DATABASE_URL is set, otherwise memory; give the module and its store.
+def open_store(settings: Settings) -> tuple:
+    database_url = settings.database_url.get_secret_value()
+    if database_url:
+        connection.create_tables(database_url)
+        return connection, database_url
+    logger.warning("DATABASE_URL is empty: conversations are kept in memory and are LOST when the server restarts")
+    return memory_store, memory_store.create_store()
+
+
+# Load the index, the models and the Gemini client; None when questions cannot be answered.
+def load_answerer(settings: Settings) -> tuple:
+    if not settings.load_models:
+        logger.warning("LOAD_MODELS is off: the law pages work and /ask is not available")
+        return None, None
+    try:
+        vector_client, search_articles, look_up_asked = load_search_library(settings)
+    except (RuntimeError, OSError, ImportError) as error:
+        logger.error("The index or the models did not load, so /ask is not available: %s", error)
+        return None, None
+    answerer = {"llm_client": load_llm_client(settings), "search_articles": search_articles,
+                "look_up_asked": look_up_asked}
+    return answerer, vector_client
+
+
+# Prepare what the chat needs when the server starts, and close the index when it stops.
+@asynccontextmanager
+async def run_server(app: FastAPI):
+    settings = app.state.settings
+    setup_logging(settings.log_level)
+    app.state.db, app.state.store = open_store(settings)
+    app.state.ip_salt = load_ip_salt(settings)
+    app.state.minute_counts, app.state.limit_lock = {}, threading.Lock()
+    app.state.model_lock = threading.Lock()
+    app.state.queue_slots = threading.BoundedSemaphore(1 + settings.ask_max_waiting)
+    app.state.answerer, vector_client = load_answerer(settings)
+    yield
+    if vector_client:
+        vector_client.close()
+
+
 # Create the app with its library, compression, static files and routes.
-def create_app(laws_dir: Path | None = None, stopped_path: Path | None = None) -> FastAPI:
-    settings = get_settings()
-    app = FastAPI(title="Sanad")
+def create_app(laws_dir: Path | None = None, stopped_path: Path | None = None,
+               settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    app = FastAPI(title="Sanad", lifespan=run_server)
+    app.state.settings = settings
     app.state.library = load_library(laws_dir or settings.laws_data_dir, stopped_path or settings.stopped_laws_path)
+    app.state.doc_ids = {law["official_link"]: law["doc_id"] for law in app.state.library["laws"]}
     app.add_middleware(GZipMiddleware, minimum_size=1000)
     app.mount("/assets", StaticFiles(directory=ASSETS_DIR), name="assets")
     app.include_router(router)
+    app.include_router(ask_router)
     return app

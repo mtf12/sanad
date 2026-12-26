@@ -69,7 +69,8 @@ def print_results(results: list[dict]) -> None:
     for rank, result in enumerate(results, start=1):
         repealed_mark = " [ملغية]" if result["legal_status"] == "repealed" else ""
         print(f"\n{rank}. score {result['score']:.4f} | {result['chunk_id']}{repealed_mark}")
-        print(f"{result['law_name']} | المادة {result['article_number']} | {result['article_title'] or ''}")
+        number = f"المادة {result['article_number']}" if result["article_number"] else "الملحق"
+        print(f"{result['law_name']} | {number} | {result['article_title'] or ''}")
         print(result["official_link"])
         print(result["display_text"])
 

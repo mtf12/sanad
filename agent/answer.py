@@ -179,11 +179,14 @@ def write_checked_answer(result: dict, articles: list[dict], llm_client, setting
 
 # Follow the path of a question that passed the input guard.
 def run_path(result: dict, history: list[dict], settings: Settings, llm_client, search_articles: Callable,
-             look_up_asked: Callable, deadline: float, counter: CallCounter, on_stage: Callable | None) -> dict:
+             look_up_asked: Callable, deadline: float, counter: CallCounter, on_stage: Callable | None,
+             on_route: Callable | None) -> dict:
     with run_stage(result, "understand", on_stage):
         understanding = understand_question(result["masked_question"], history, llm_client, settings, deadline,
                                             counter)
     result.update({field: understanding[field] for field in ("route", "language", "audience", "rewritten_question")})
+    if on_route:
+        on_route(result["route"])
     if understanding["route"] in ("greeting", "out_of_scope"):
         return reply_without_search(result, understanding["route"])
     with run_stage(result, "search", on_stage):
@@ -199,7 +202,8 @@ def run_path(result: dict, history: list[dict], settings: Settings, llm_client, 
 
 # Answer one question and give one plain dict with everything to show and to save.
 def answer_question(question: str, history: list[dict], settings: Settings, llm_client, search_articles: Callable,
-                    look_up_asked: Callable, on_stage: Callable | None = None) -> dict:
+                    look_up_asked: Callable, on_stage: Callable | None = None,
+                    on_route: Callable | None = None) -> dict:
     started = time.monotonic()
     deadline = started + settings.answer_deadline_seconds
     counter = CallCounter()
@@ -210,7 +214,7 @@ def answer_question(question: str, history: list[dict], settings: Settings, llm_
         result = reply_refused(result, refusal)
     else:
         result = run_path(result, history, settings, llm_client, search_articles, look_up_asked, deadline, counter,
-                          on_stage)
+                          on_stage, on_route)
     result["notice"] = FIXED_TEXTS["notice"][result["language"]]
     result["model_calls"] = counter.calls
     result["seconds"]["total"] = time.monotonic() - started

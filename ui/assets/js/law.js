@@ -3,15 +3,6 @@
 // Units shown at first and added by each batch; a unit is one paragraph or one table row.
 const BATCH_SIZE = 200;
 
-// Usual width of a table column in pixels, shared out by the length of the text.
-const USUAL_COLUMN = 110;
-
-// Narrowest a table column may get, and the pixels of one digit and of a cell's padding.
-const MIN_COLUMN = 90, DIGIT_WIDTH = 10, CELL_PADDING = 22;
-
-// A number with its separators, as written in a table cell.
-const NUMBER = /[\d٠-٩][\d٠-٩.,\/\-:%]*/g;
-
 // Longest name that still fits the large title of the cover.
 const LONG_NAME = 40;
 
@@ -90,11 +81,6 @@ async function fetchLaw(docId) {
   const response = await fetch('/laws/' + encodeURIComponent(docId));
   if (!response.ok) throw new Error('GET /laws/' + docId + ' failed with status ' + response.status);
   return response.json();
-}
-
-// The official page in the language of the visitor.
-function officialAddress(address) {
-  return LANG === 'en' ? address.replace('/ar/', '/en/') : address;
 }
 
 // A date such as 2022-02-02 written in words.
@@ -263,93 +249,15 @@ function centreList() {
   if (outside) box.scrollTop = row.offsetTop - box.clientHeight / 2 + row.offsetHeight / 2;
 }
 
-// Make one paragraph; a lettered clause is set in, a Latin line reads from the left.
-function createParagraph(text) {
-  const paragraph = createElement('p', /^[أ-ي]\s*[.\-)]/.test(text) ? 'sub' : '', text);
-  if (/^\s*[A-Za-z]/.test(text)) paragraph.dir = 'auto';
-  return paragraph;
-}
-
-// Smallest width of a column in pixels: room for its longest number on one line.
-function minimumWidth(table, column) {
-  const longest = table.rows.reduce((most, row) => {
-    const numbers = String(row[column] ?? '').match(NUMBER) || [];
-    return Math.max(most, ...numbers.map((number) => number.length));
-  }, 0);
-  return Math.max(MIN_COLUMN, longest * DIGIT_WIDTH + CELL_PADDING);
-}
-
-// Width of each column: a share from the length of its first cells, never under its minimum.
-function measureColumns(table) {
-  const sample = table.rows.slice(0, 50);
-  const size = table.rows.reduce((most, row) => Math.max(most, row.length), table.columns.length);
-  const weights = Array.from({ length: size }, (unused, column) => {
-    const name = table.columns[column] ?? '';
-    const length = sample.reduce((total, row) => total + String(row[column] ?? '').length, 0) / (sample.length || 1);
-    return Math.sqrt(Math.max(4, length, name.length / 3));
-  });
-  const total = weights.reduce((sum, weight) => sum + weight, 0);
-  return weights.map((weight, column) =>
-    Math.round(Math.max(minimumWidth(table, column), USUAL_COLUMN * weights.length * weight / total)) + 'px');
-}
-
-// Make one table row, cell by cell.
-function createCells(tag, values) {
-  const row = createElement('tr');
-  row.append(...values.map((value) => createElement(tag, '', value)));
-  return row;
-}
-
-// Make one piece of a table: its column widths, the headings on the first piece, and some rows.
-function createTablePiece(block, from, count) {
-  const box = createElement('div', 'sheet'), table = createElement('table'), columns = createElement('colgroup');
-  columns.append(...block.widths.map((width) => {
-    const column = createElement('col');
-    column.style.width = width;
-    return column;
-  }));
-  table.append(columns);
-  if (from === 0 && block.table.columns.some(Boolean)) {
-    const head = createElement('thead');
-    head.append(createCells('th', block.table.columns));
-    table.append(head);
-  }
-  const body = createElement('tbody');
-  body.append(...block.table.rows.slice(from, from + count).map((row) => createCells('td', row)));
-  table.append(body);
-  box.append(table);
-  return box;
-}
-
 // Add the next batch of paragraphs and table rows under the ones already shown.
 function showNextBatch() {
-  const pieces = [];
-  let room = BATCH_SIZE;
-  while (room > 0 && view.block < view.blocks.length) {
-    const block = view.blocks[view.block];
-    if (typeof block === 'string') {
-      pieces.push(createParagraph(block));
-      room -= 1;
-      view.block += 1;
-      continue;
-    }
-    const count = Math.min(room, block.table.rows.length - view.row);
-    pieces.push(createTablePiece(block, view.row, count));
-    room -= Math.max(count, 1);
-    view.row += count;
-    if (view.row >= block.table.rows.length) {
-      view.row = 0;
-      view.block += 1;
-    }
-  }
-  document.getElementById('lines').append(...pieces);
+  document.getElementById('lines').append(...takeBatch(view, BATCH_SIZE, 'sheet'));
   document.getElementById('more').hidden = view.block >= view.blocks.length;
 }
 
 // Start the text of an entry from its first batch.
 function showText(lines) {
-  view.blocks = lines.map((line) => typeof line === 'string' ? line
-    : { table: line.table, widths: measureColumns(line.table) });
+  view.blocks = measureBlocks(lines);
   view.block = view.row = 0;
   document.getElementById('lines').replaceChildren();
   showNextBatch();

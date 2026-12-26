@@ -1,4 +1,4 @@
-# Web addresses of Sanad: health, the laws API and the website pages.
+# Web addresses of the library: health, the laws API and the website pages.
 
 import json
 

@@ -36,7 +36,28 @@
 </form>
 <p class="legal">For general knowledge, not legal advice. Check the official text before any decision.</p>
 </div></div>
-</main></div></div></div>
+</main>
+<aside class="panel shut" aria-label="Article text" aria-hidden="true">
+<div class="head"><span class="grab" aria-hidden="true"></span>
+<div class="headline"><span id="panel-category"></span><button class="p x" type="button" aria-label="Close article text"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4l10 10M14 4L4 14"></path></svg></button></div>
+<h2 class="d" id="panel-name" dir="auto"></h2>
+<p id="panel-facts"></p>
+</div>
+<div class="sheet" lang="ar" dir="rtl" tabindex="0"><p class="original" lang="en" dir="ltr">Shown in Arabic, the language of the official text.</p><h3 class="law" id="panel-title"></h3>
+<div id="panel-lines"></div>
+<button class="p quiet" id="panel-more" type="button" hidden></button>
+</div>
+<div class="base"><a id="panel-law" href="/">Read the full law</a><a id="panel-official" href="/">Official page<svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l8-8M5 3h6v6"></path></svg></a></div>
+</aside>
+</div></div></div>
+<template id="wait-mark"><div class="wait" role="status"><svg aria-hidden="true" width="34" height="34" viewBox="0 0 26 26" fill="#9A4A4D" style="overflow: visible"><rect x="18.4" y="5" width="4.6" height="18" rx="1.4"></rect><rect x="11.4" y="8" width="4.6" height="15" rx="1.4"></rect><rect x="4.4" y="6" width="4.6" height="17" rx="1.4"></rect></svg><span></span></div></template>
+<template id="copy-icon"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="6" y="6" width="9.5" height="9.5" rx="2"></rect><path d="M12 6V4.5a2 2 0 0 0-2-2H4.5a2 2 0 0 0-2 2V10a2 2 0 0 0 2 2H6"></path></svg></template>
+<template id="arrow-icon"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l8-8M5 3h6v6"></path></svg></template>
+<script src="/assets/js/shelf-data.js"></script>
+<script src="/assets/js/shelf.js"></script>
+<script src="/assets/js/law-text.js"></script>
+<script src="/assets/js/chat-stream.js"></script>
+<script src="/assets/js/chat-panel.js"></script>
 <script src="/assets/js/chat.js"></script>
 <div id="page-end"></div>
 </body>
