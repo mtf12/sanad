@@ -1,0 +1,85 @@
+# The Sanad server, its PostgreSQL database and the Caddy proxy with automatic HTTPS; every secret comes from .env.
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://sanad:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/sanad
+      # Only the fixed address of our Caddy container is trusted for X-Forwarded-For.
+      TRUSTED_PROXIES: '["172.30.0.10"]'
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-https://cloud.langfuse.com}
+      IP_HASH_SALT: ${IP_HASH_SALT:-}
+      DAILY_QUESTION_LIMIT: ${DAILY_QUESTION_LIMIT:-200}
+    volumes:
+      - ${MODELS_DIR:-../shared-models}/bge-m3:/models/bge-m3:ro
+      - ${MODELS_DIR:-../shared-models}/bge-reranker-v2-m3:/models/bge-reranker-v2-m3:ro
+      - ./data/processed/laws:/data/laws:ro
+      - ./data/processed/stopped_laws.json:/data/stopped_laws.json:ro
+      - ./data/index:/data/index:ro
+      # The local index writes nothing but it locks this one file, which must be writable by user 10001.
+      - ./data/index/.lock:/data/index/.lock
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 180s
+    networks:
+      - sanad
+
+  # The server creates its own tables at start (database/schema.sql).
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sanad
+      POSTGRES_DB: sanad
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "sanad", "-d", "sanad"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - sanad
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      sanad:
+        ipv4_address: 172.30.0.10
+
+# A fixed subnet so the proxy has one known address; the other containers take addresses from the upper half.
+networks:
+  sanad:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          ip_range: 172.30.0.128/25
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:

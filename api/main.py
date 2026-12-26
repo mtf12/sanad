@@ -18,6 +18,7 @@ from config.logging import setup_logging
 from config.settings import BASE_DIR, Settings, get_settings
 from database import connection, memory_store
 from ingestion.site_reader import build_short_name
+from monitoring.tracing import start_tracing
 
 # Folder of the style, script, font and picture files of the website.
 ASSETS_DIR = BASE_DIR / "ui" / "assets"
@@ -94,6 +95,7 @@ def load_answerer(settings: Settings) -> tuple:
 async def run_server(app: FastAPI):
     settings = app.state.settings
     setup_logging(settings.log_level)
+    start_tracing(settings)
     app.state.db, app.state.store = open_store(settings)
     app.state.ip_salt = load_ip_salt(settings)
     app.state.minute_counts, app.state.limit_lock = {}, threading.Lock()

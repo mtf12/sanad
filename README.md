@@ -1,0 +1,169 @@
+# Sanad
+
+Sanad answers questions about the federal laws of the United Arab Emirates, in Arabic and English.
+It answers only from its own library. Every answer written from the library has at least one citation (law name and
+article number). Plain code checks its amounts, durations, percentages, dates, and article and law numbers against the
+cited articles. It says clearly when the answer is not in the library.
+
+**Sanad is not legal advice.** It is not an official service. The official published text of a law is the only reference.
+
+## ملخص بالعربية
+سند نظام يجيب عن الأسئلة المتعلقة بالقوانين الاتحادية لدولة الإمارات العربية المتحدة، ولا يجيب إلا من مكتبته.
+وتحمل كل إجابة مكتوبة من المكتبة استشهاداً واحداً على الأقل (اسم القانون ورقم المادة)، ويفحص كود عادي ما فيها من
+المبالغ والمدد والنسب والتواريخ وأرقام المواد والقوانين بمطابقتها مع المواد المستشهد بها، ويصرّح بوضوح حين لا تكون
+الإجابة في المكتبة.
+**ما يقدمه سند ليس استشارة قانونية**، والنص الرسمي المنشور هو المرجع عند أي اختلاف.
+لم تُقَس جودة الإجابات المكتوبة بعد، ولم يراجعها محامٍ.
+
+## What is in it
+- A library of 812 laws in 16 categories from [uaelegislation.gov.ae](https://uaelegislation.gov.ae):
+  810 are searchable and 2 are listed without text (see [docs/data_sources.md](docs/data_sources.md)).
+  19,207 articles, 58 issuing-decree articles and 282 annexes, indexed as 25,748 chunks.
+- Pages to browse the laws, and a chat page. Arabic and English, desktop and phone.
+- The server: FastAPI, a local Qdrant index, two local models (`bge-m3` and `bge-reranker-v2-m3`), Gemini for
+  understanding and writing, PostgreSQL for conversations, and optional Langfuse monitoring.
+
+The law data, the index and the models are **not** in this repository.
+
+## How a question travels
+```
+question
+  -> limits             per session, IP address and day
+  -> input guard        masks personal data, stops prompt injection (plain code)
+  -> understanding      one Gemini call: type, language, audience, law and article, question in formal Arabic
+  -> route (LangGraph)
+       greeting / out of scope -> fixed reply
+       simple question         -> search -> one writer
+       comparison or report    -> researcher -> analyst -> writer -> reviewer
+  -> search             meaning + words, merged, the first 10 reranked, direct lookup by article number
+  -> output guard       plain code checks citations and numbers before anything is shown
+  -> answer word by word, then the text of the article
+```
+If Gemini fails or there is no key, the user gets a fixed sentence and the articles the search found.
+The full design is in [docs/architecture.md](docs/architecture.md).
+
+## Measured numbers
+All measured on one Apple laptop with 8 GB of memory. The test questions were written while building Sanad and
+checked against the law texts by a second software agent, **not by a lawyer**.
+
+| What | Result | Limit of the number |
+|---|---|---|
+| Search: a correct article in the first 5 | 84.5% (baseline 68.2%) | 110 questions that have an answer, so one question is 0.9% |
+| Search: mean reciprocal rank | 0.745 (baseline 0.597) | the same questions |
+| Search: average time | 3.5 seconds | warm models; much slower when the machine swaps |
+| Guard: correct law sentences rejected | 0 of 297 | sentences copied from the law, not model answers |
+| Guard: sentences given the wrong article, rejected | 297 of 297 | the same sentences |
+| Guard: prepared correct answers rejected | 2 of 38 (5.3%, target under 5%) | not Gemini answers |
+| Guard: right number on the wrong case, caught | 0 of 6 | the guard checks numbers, not meaning |
+| Follow-up detection without a model | 21 of 30 | the model has the last word and was not measured |
+
+Details: [eval/RESULTS.md](eval/RESULTS.md) and [eval/ANSWER_RESULTS.md](eval/ANSWER_RESULTS.md).
+
+**Not measured yet:** the quality of written answers, the team against one writer, and the real Gemini limits.
+There is no Gemini key on the development machine, so everything that calls a model was tested with a fake one.
+More in [docs/limitations.md](docs/limitations.md) (Arabic).
+
+## Run on a laptop
+Needed: Python 3.11, [uv](https://docs.astral.sh/uv/), about 8 GB of memory, the two model folders in
+`../shared-models/` (`bge-m3` and `bge-reranker-v2-m3`, 2.1 GB each), and the saved site pages of the laws in
+`data/site_laws/`. Sanad does not download models or laws itself.
+
+```bash
+uv venv --python 3.11 .venv
+uv pip install --python .venv/bin/python -r pyproject.toml
+cp .env.example .env                              # then put GEMINI_API_KEY in it
+source .venv/bin/activate
+
+python -m ingestion.site_reader                   # site pages -> data/processed/laws/
+python -m ingestion.pipeline                      # laws -> chunks
+python -m scripts.build_index                     # chunks -> data/index/ (about 45 minutes; --minutes 9 to stop and resume)
+
+uvicorn api.main:create_app --factory --no-proxy-headers --no-access-log   # http://127.0.0.1:8000
+```
+- Keep both flags: without them uvicorn trusts `X-Forwarded-For` by itself and writes visitor addresses in its log.
+- `LOAD_MODELS=false` in front of the command starts the law pages only, without the models.
+- The local index can be opened by one program at a time: stop the server before building or evaluating.
+- One question in the terminal: `python -m agent.answer "your question"`. Search only: `python -m retrieval.search "..."`.
+
+## Run with Docker
+**Not tested:** Docker is not installed on the development machine, so the image was never built and the compose
+file was never run. Choosing a server is in [docs/hosting.md](docs/hosting.md).
+
+`docker compose` starts the server, PostgreSQL and Caddy (automatic HTTPS). The image holds no models, index or
+law data; they are mounted from the server's disk:
+
+| On the server | Mounted as | Access |
+|---|---|---|
+| `data/processed/laws/` | `/data/laws` | read only |
+| `data/processed/stopped_laws.json` | `/data/stopped_laws.json` | read only |
+| `data/index/` | `/data/index` | read only, except the `.lock` file |
+| `$MODELS_DIR/bge-m3` and `bge-reranker-v2-m3` | `/models/...` | read only |
+
+```bash
+cp .env.example .env        # set POSTGRES_PASSWORD, GEMINI_API_KEY, IP_HASH_SALT, SITE_ADDRESS, MODELS_DIR
+chmod a+w data/index/.lock  # the server runs as user 10001 and locks this file
+docker compose up -d --build
+docker compose logs -f app  # the models take a while to load
+```
+With `SITE_ADDRESS` empty the site is at `https://localhost` with a certificate the browser does not know.
+
+The image uses full precision for the models, because half precision was much slower on a CPU.
+
+`.github/workflows/cd.yml` builds the image on GitHub for amd64 and arm64. It runs only by hand
+(Actions, "Sanad CD"), and pushes to `ghcr.io` only when the box is ticked. It was never run.
+
+## Settings
+Every setting is in [config/settings.py](config/settings.py) and can be changed by an environment variable of
+the same name, or in `.env`.
+Under Docker only the names listed under `environment:` in [docker-compose.yml](docker-compose.yml) reach the app,
+so any other setting must be added there too.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `GEMINI_API_KEY` | empty | needed for written answers |
+| `LLM_MODEL` / `LLM_SPARE_MODEL` | `gemini-3.8-flash` / `gemini-3.5-flash-lite` | main and spare model |
+| `DATABASE_URL` | empty | PostgreSQL; empty keeps conversations in memory until restart |
+| `IP_HASH_SALT` | random at each start | secret for the hash of IP addresses |
+| `TRUSTED_PROXIES` | `[]` | only these addresses may set `X-Forwarded-For` |
+| `DAILY_QUESTION_LIMIT` | 200 | for everyone; one IP address gets a tenth |
+| `COOKIE_SECURE` | true | set false only to try on `http://127.0.0.1` in Safari |
+| `LOAD_MODELS` | true | false: law pages only |
+| `EMBEDDING_MODEL_PATH`, `RERANKER_MODEL_PATH` | `../shared-models/...` | the model folders |
+| `LAWS_DATA_DIR`, `STOPPED_LAWS_PATH`, `INDEX_DIR` | under `data/` | what the server reads |
+| `EMBEDDING_HALF_PRECISION`, `RERANKER_HALF_PRECISION` | true | set false on a machine without a GPU |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | empty | both set: monitoring on |
+| `USE_REPORT_TEAM` | true | false: big requests go to one writer |
+
+## Tests
+```bash
+python -m pytest
+```
+Tests that need law data, the index or PostgreSQL skip themselves. No test needs a key or the network.
+`TEST_DATABASE_URL=postgresql://... python -m pytest tests/test_ask.py` runs the database tests on a real,
+empty PostgreSQL (never done so far).
+
+## Evaluation
+```bash
+python -m eval.run_eval --name my-run --minutes 8            # search, adds a line to eval/RESULTS.md
+python -m eval.measure_guard                                 # output guard on law sentences
+python -m eval.run_answer_eval --minutes 8                   # answers (needs the key; repeat until done)
+python -m eval.run_answer_eval --follow-ups --minutes 8      # follow-up questions
+python -m eval.run_answer_eval --search-rewritten --minutes 8
+python -m eval.run_answer_eval --big-requests --minutes 8    # team against one writer
+python -m eval.run_answer_eval --report                      # report only, no calls
+```
+
+## Folders
+| Folder | Holds |
+|---|---|
+| `ingestion/` | reading the law pages and PDF annexes, chunking |
+| `retrieval/` | embedding, word search, merge, reranker, direct lookup |
+| `guardrails/` | input guard and output guard |
+| `agent/` | understanding, the LangGraph route, the report team |
+| `model/` | Gemini calls, prompts, citations, fixed authorities |
+| `api/`, `ui/` | the server and the website |
+| `database/` | PostgreSQL schema and queries, and the memory store |
+| `monitoring/` | Langfuse |
+| `scripts/`, `eval/`, `tests/` | index building, measurements, tests |
+| `docs/` | design, architecture, data sources, limitations, hosting |
+| `config/` | settings and logging |

@@ -59,6 +59,9 @@ class Settings(BaseSettings):  # يعرّف كلاس (Settings) وارثاً م�
     llm_spare_model: str = "gemini-3.5-flash-lite"  # يحدد الموديل الاحتياطي
     llm_timeout_seconds: float = 30  # يحدد أقصى وقت للنداء الواحد بالثواني
     llm_retries: int = 1  # يحدد عدد المحاولات التانية للموديل الأساسي قبل الاحتياطي
+    langfuse_public_key: SecretStr = SecretStr("")  # مفتاح (Langfuse) العام من (.env)، ومن غير المفتاحين المراقبة مقفولة
+    langfuse_secret_key: SecretStr = SecretStr("")  # مفتاح (Langfuse) السري من (.env)، وما يتطبعش ولا يتسجل
+    langfuse_base_url: str = "https://cloud.langfuse.com"  # عنوان (Langfuse)، والافتراضي السحابة في (EU)
     question_max_chars: int = 1000  # يحدد أقصى طول للسؤال بالحروف
     understand_thinking_level: str = "low"  # يحدد مستوى تفكير فهم السؤال
     writer_thinking_level: str = "medium"  # يحدد مستوى تفكير الكاتب

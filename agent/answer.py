@@ -23,6 +23,7 @@ from model.llm_client import (CallCounter, LlmCallCapError, LlmError, LlmLimitEr
                               create_gemini_client, generate_json)
 from model.prompts import (UNDERSTAND_PROMPT_VERSION, WRITE_PROMPT_VERSION, WrittenAnswer, build_write_prompt,
                            build_write_system)
+from monitoring.tracing import record_answer, start_tracing, trace_question, trace_step
 from retrieval.direct_lookup import look_up_by_values
 from retrieval.embedding import load_embedding_model
 from retrieval.search import load_search_reranker, put_first, search_laws
@@ -74,7 +75,8 @@ def run_stage(result: dict, stage: str, on_stage: Callable | None):
         on_stage(stage)
     started = time.monotonic()
     try:
-        yield
+        with trace_step(stage):
+            yield
     finally:
         result["seconds"][stage] = result["seconds"].get(stage, 0) + time.monotonic() - started
 
@@ -200,16 +202,18 @@ def answer_question(question: str, history: list[dict], settings: Settings, llm_
     refusal = find_refusal_reason(question, settings.question_max_chars)
     masked = "" if refusal == "too_long" else mask_personal_data(question)
     result = start_result(masked, detect_language(question))
-    if refusal:
-        result = reply_refused(result, refusal)
-    else:
-        result = run_graph({"result": result, "history": history, "settings": settings, "llm_client": llm_client,
-                            "search_articles": search_articles, "look_up_asked": look_up_asked,
-                            "on_stage": on_stage, "on_route": on_route, "counter": counter, "started": started,
-                            "deadline": started + settings.answer_deadline_seconds})
-    result["notice"] = FIXED_TEXTS["notice"][result["language"]]
-    result["model_calls"] = counter.calls
-    result["seconds"]["total"] = time.monotonic() - started
+    with trace_question(masked) as trace:
+        if refusal:
+            result = reply_refused(result, refusal)
+        else:
+            result = run_graph({"result": result, "history": history, "settings": settings, "llm_client": llm_client,
+                                "search_articles": search_articles, "look_up_asked": look_up_asked,
+                                "on_stage": on_stage, "on_route": on_route, "counter": counter, "started": started,
+                                "deadline": started + settings.answer_deadline_seconds})
+        result["notice"] = FIXED_TEXTS["notice"][result["language"]]
+        result["model_calls"] = counter.calls
+        result["seconds"]["total"] = time.monotonic() - started
+        record_answer(trace, result)
     logger.info("Answer: status=%s reason=%s route=%s calls=%d seconds=%.1f prompts=%s rejections=%s",
                 result["status"], result["reason"], result["route"], result["model_calls"],
                 result["seconds"]["total"], result["prompt_versions"], result["rejection_reasons"])
@@ -278,6 +282,7 @@ def print_answer(result: dict) -> None:
 # Load everything, answer the question of the command line and print it.
 def run_terminal(question: str, settings: Settings) -> None:
     setup_logging(settings.log_level)
+    start_tracing(settings)
     client, search_articles, look_up_asked = load_library(settings)
     result = answer_question(question, [], settings, load_llm_client(settings), search_articles, look_up_asked)
     print_answer(result)

@@ -1,6 +1,7 @@
 # The fixed map of a question: understand, route, then a fixed reply, one writer or the team.
 
 from langgraph.graph import END, START, StateGraph
+from langsmith import tracing_context
 
 from agent.answer import (find_articles, look_up_first, reply_not_found, reply_without_search, run_stage, write_answer,
                           write_checked_answer)
@@ -103,6 +104,7 @@ def build_graph():
 ANSWER_GRAPH = build_graph()
 
 
-# Take one question through the map and give its result.
+# Take one question through the map and give its result; LangSmith stays off whatever the environment says.
 def run_graph(state: AnswerState) -> dict:
-    return ANSWER_GRAPH.invoke(state)["result"]
+    with tracing_context(enabled=False):
+        return ANSWER_GRAPH.invoke(state)["result"]

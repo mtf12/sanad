@@ -26,3 +26,7 @@ PROGRESS.md
 
 # مخرجات التجارب: بيانات مشتقة من الـ (PDF) زي data/processed
 experiments/*/outputs/
+
+# عينات من نص القوانين وتجارب محلية، مش جزء من المشروع
+docs/design/data/
+experiments/

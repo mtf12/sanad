@@ -10,6 +10,7 @@ from google.genai import types
 from google.genai._interactions_errors import APIError
 
 from config.settings import Settings
+from monitoring.tracing import record_failed_call, record_usage, trace_step
 
 logger = logging.getLogger(__name__)
 
@@ -97,16 +98,21 @@ def generate_json(client, settings: Settings, prompt: str, system_text: str, sch
         if counter.limit is not None and counter.calls >= counter.limit:
             raise LlmCallCapError("The question used all its model calls")
         counter.calls += 1
-        try:
-            result = call_model(client, model, prompt, system_text, schema, thinking_level,
-                                min(settings.llm_timeout_seconds, remaining))
-        except (APIError, ValueError) as error:
-            last_error = error
-            status = getattr(error, "status_code", None)
-            if status == 429:
-                limited_models.add(model)
-            logger.warning("Gemini call failed: model=%s error=%s status=%s", model, type(error).__name__, status)
-            continue
+        with trace_step(schema.get("title", "model_call"), "generation", model=model,
+                        metadata={"thinking_level": thinking_level}) as call:
+            try:
+                result = call_model(client, model, prompt, system_text, schema, thinking_level,
+                                    min(settings.llm_timeout_seconds, remaining))
+            except (APIError, ValueError) as error:
+                record_failed_call(call, error)
+                last_error = error
+                status = getattr(error, "status_code", None)
+                if status == 429:
+                    limited_models.add(model)
+                logger.warning("Gemini call failed: model=%s error=%s status=%s", model, type(error).__name__,
+                               status)
+                continue
+            record_usage(call, result)
         return {**result, "calls": counter.calls - calls_before, "seconds": time.monotonic() - started}
     if getattr(last_error, "status_code", None) == 429:
         raise LlmLimitError("The free limit of Gemini is reached") from None

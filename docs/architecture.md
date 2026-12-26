@@ -1,8 +1,9 @@
 # Sanad architecture
 
 Sanad answers questions about UAE federal laws.
-It answers only from its own library, cites the law name and article number for every claim, says clearly when
-the answer is not in the library, and adds a "not legal advice" notice.
+It answers only from its own library. Every answer written from the library has at least one citation (law name and
+article number), and plain code checks its amounts, durations, percentages, dates, and article and law numbers against
+the cited articles. It says clearly when the answer is not in the library, and adds a "not legal advice" notice.
 
 This file is the agreed design (2026-12-25). It says **what** each layer does, with which method and which numbers.
 When a method or a number does not work in practice, it is replaced here with the measured number and the reason.
@@ -23,8 +24,8 @@ When a method or a number does not work in practice, it is replaced here with th
 | H | Answer writing (generation) | 4 | done |
 | I | Output guard | 4 | done |
 | J | Server, website and database | 2 (law pages), 5 (chat) | done, website design approved |
-| K | Evaluation and monitoring | 3 onwards | partly done (search and guard evaluation) |
-| L | Deployment | 7 | planned |
+| K | Evaluation and monitoring | 3 onwards | search and guard evaluation done; monitoring built, not tried on the real Langfuse; answer evaluation waits for the key |
+| L | Deployment | 7 | files ready, never built or run with Docker, not published |
 
 ### Path of one question
 
@@ -373,7 +374,9 @@ reason of every rejection. If Langfuse is down, the answer still works.
 - **Docker:** the image is built on GitHub, not on the laptop. Models, index and law data stay outside the image.
 - **CI/CD:** tests on every push; the deployment files are ready and tested as far as possible on the laptop. Publishing waits
   for the decision of the owner, with a comparison of free hosts.
-- **Place:** open. The two models need about 6 GB of memory together (Uora's number, not measured here). If no free host
+- **Place:** open. Measured on the development laptop, whole process: CPU at full precision, peak memory footprint 3.2 GB
+  and peak resident memory 4.5 GB; laptop GPU at half precision (fp16), footprint 7.5 - 7.6 GB and resident 2.5 - 2.6 GB.
+  Plan for at least 6 GB for the server ([hosting.md](hosting.md)). If no free host
   can hold them, the development laptop with a temporary link during a demo is an accepted final result.
 - **Proxy:** its timeout is longer than 120 seconds, and it passes the events of `/ask` without holding them back.
 - Nothing becomes public before layers E and I are tested.
@@ -393,11 +396,11 @@ An Arabic BERT classifier, an MCP server, a model trained from scratch.
 
 | Point | Decided in |
 |---|---|
-| Half or full precision for `bge-m3` | step 1, from 200 chunks |
-| N for the reranker | step 3, by the rule in layer D |
-| Half or full precision for the reranker | step 3, from Hit@1 and MRR |
-| At most 3 of the 5 articles from one law | step 3, from the numbers |
+| Half or full precision for `bge-m3` | step 1, from 200 chunks: fp16. On a server without a GPU: full (step 7) |
+| N for the reranker | step 3, by the rule in layer D: 10 |
+| Half or full precision for the reranker | step 3, from Hit@1 and MRR: fp16. On a server without a GPU: full (step 7) |
+| At most 3 of the 5 articles from one law | step 3, from the numbers: removed, same results |
 | Which old messages go with a question | step 4, only if the follow-up test fails |
 | Real free limits of Gemini, and the daily limit for everyone | start of step 4 |
-| Langfuse cloud or local | step 7 |
-| Hosting place for the server, the models and PostgreSQL | the owner, after the comparison written in step 7 |
+| Langfuse cloud or local | step 7: cloud, EU region (self-hosting needs 4 cores and 16 GiB) |
+| Hosting place for the server, the models and PostgreSQL | the owner, after the comparison written in step 7 (`docs/hosting.md`): still open |

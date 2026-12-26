@@ -1,0 +1,19 @@
+# Files that are never sent to the image build: secrets, law data, tests and local work files.
+.env
+.env.*
+data/
+tests/
+experiments/
+eval/
+problems/
+docs/
+PROGRESS.md
+.git
+.vscode
+.venv/
+venv/
+**/__pycache__
+**/*.py[cod]
+**/.DS_Store
+.pytest_cache/
+*.log
