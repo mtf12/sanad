@@ -60,7 +60,7 @@ checked against the law texts, **not by a lawyer**.
 Details: [eval/RESULTS.md](eval/RESULTS.md) and [eval/ANSWER_RESULTS.md](eval/ANSWER_RESULTS.md).
 
 **Not measured yet:** the quality of written answers, the team against one writer, and the real Gemini limits.
-There is no Gemini key on the development machine, so everything that calls a model was tested with a fake one.
+The automatic tests use a fake model and never call Gemini.
 More in [docs/limitations.md](docs/limitations.md) (Arabic).
 
 ## Run on a laptop
