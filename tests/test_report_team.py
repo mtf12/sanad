@@ -231,6 +231,6 @@ def test_big_request_evaluation(tmp_path, monkeypatch, capsys):
 def test_cut_short_answer_is_not_saved():
     request = {"id": "b01", "type": "comparison", "question": QUESTION, "expected_article_ids": [ARTICLE_ID]}
     library = FakeLibrary()
-    client = make_client(written(), *[status_error(503)] * 2)
+    client = make_client(written(), *[status_error(503)] * 4)
     assert run_answer_eval.run_answer(request, client, Settings(_env_file=None), library.search,
                                       library.look_up) is None

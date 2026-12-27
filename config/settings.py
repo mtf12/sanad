@@ -58,8 +58,8 @@ class Settings(BaseSettings):
     # Local models
     model_device: Literal["cpu", "mps"] = "cpu"  # mps is the Mac graphics chip
     embedding_batch_size: int = 4
-    embedding_half_precision: bool = False
-    reranker_batch_size: int = 4
+    embedding_half_precision: bool = True  # like the saved index, and half the memory
+    reranker_batch_size: int = 2
     reranker_half_precision: bool = False
     reranker_max_length: int = 640  # tokens, question and chunk together
 
@@ -75,7 +75,7 @@ class Settings(BaseSettings):
     search_top_k: int = 5
     search_candidates: int = 30  # chunks, before grouping into articles
     rrf_k: int = 60  # merges the two result lists
-    rerank_top_n: int = 10  # articles, 0 turns ranking off
+    rerank_top_n: int = 10  # articles of each list, 0 turns ranking off
 
     # Gemini
     llm_model: str = "gemini-3.5-flash-lite"

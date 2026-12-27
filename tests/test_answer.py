@@ -89,7 +89,7 @@ def test_answered():
     assert set(result["seconds"]) == {*stages, "total"}
     assert library.searches == [("ما مدة الإجازة السنوية؟", False)]
     assert [call["generation_config"]["thinking_level"] for call in client.calls] == ["low", "medium"]
-    assert result["prompt_versions"] == {"understand": "understand-1", "write": "write-2"}
+    assert result["prompt_versions"] == {"understand": "understand-2", "write": "write-3"}
 
 
 # Without a key the user gets the fixed sentence and the found articles.

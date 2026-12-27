@@ -200,7 +200,7 @@ def test_search_laws_returns_result_fields(monkeypatch):
     assert [result["chunk_id"] for result in results] == ["near"]
     assert list(results[0]) == ["chunk_id", "article_id", "law_name", "category", "article_number", "article_title",
                                 "legal_status", "status", "repealed_by", "repealed_date", "official_link", "score",
-                                "display_text", "search_text"]
+                                "display_text", "search_text", "found_chunk_ids"]
 
 
 # A given top_k is used instead of the setting.
@@ -229,6 +229,16 @@ def test_search_laws_groups_chunks_by_article(monkeypatch):
     found = search_fake_collection(monkeypatch, chunks, [[0.8, 0.6, 0], [1, 0, 0], [0, 1, 0]],
                                    make_search_settings())
     assert found == ["a-p02", "b"]
+
+
+# A result keeps the ids of all the found chunks of its article, the best first; a looked up article has its first one.
+def test_results_keep_the_found_chunks():
+    chunks = [{"chunk_id": chunk_id, "article_id": chunk_id[0]} for chunk_id in ("a-p05", "b-p01", "a-p02")]
+    grouped = search.group_by_article(chunks)
+    assert [article["found_chunk_ids"] for article in grouped] == [["a-p05", "a-p02"], ["b-p01"]]
+    assert "found_chunk_ids" not in chunks[0]
+    asked = look_up_articles("المادة 5 من قانون المرور", make_law_library(), COLLECTION, [])
+    assert asked[0]["found_chunk_ids"] == [asked[0]["chunk_id"]]
 
 
 # Repealed articles stay out unless asked for, and a repeal date in the future does not count.
@@ -425,15 +435,17 @@ def test_search_laws_puts_the_asked_article_first(monkeypatch):
     assert len(ids) == len(set(ids)) > 1
 
 
-# A very long article gives the found chunk with its neighbours, in part order.
+# A very long article gives the best chunk with its neighbours and the next found chunk, in part order.
 @pytest.mark.parametrize("limit, found, expected", [
-    (100, 3, "1\n2\n3\n4"), (2, 3, "2\n3\n4"), (2, 1, "1\n2"), (2, 4, "3\n4")])
+    (100, [3], "1\n2\n3\n4\n5\n6"), (2, [3], "2\n3\n4"), (2, [1], "1\n2"), (2, [6], "5\n6"),
+    (2, [5, 1], "1\n4\n5\n6"), (2, [5, 6, 2, 1], "2\n4\n5\n6"), (2, [2, 3], "1\n2\n3")])
 def test_add_article_texts_cuts_long_articles(monkeypatch, limit, found, expected):
-    chunks = [make_law_chunk("work", "العمل", part=part, display_text=str(part)) for part in [3, 1, 4, 2]]
+    chunks = [make_law_chunk("work", "العمل", part=part, display_text=str(part))
+              for part in [3, 1, 4, 2, 6, 5]]
     client = QdrantClient(":memory:")
-    fill_collection(client, chunks, [[1, 0, 0]] * 4)
+    fill_collection(client, chunks, [[1, 0, 0]] * 6)
     monkeypatch.setattr(context_builder, "count_tokens", lambda tokenizer, text: len(text.split()))
-    result = {"article_id": "work-art-5", "chunk_id": f"work-art-5-p{found:02d}"}
+    result = {"article_id": "work-art-5", "found_chunk_ids": [f"work-art-5-p{part:02d}" for part in found]}
     texts = context_builder.add_article_texts([result], client, COLLECTION, None, limit)
     assert texts[0]["article_text"] == expected
 
@@ -518,3 +530,12 @@ def test_search_laws_with_reranker(monkeypatch):
         search_fake_collection(monkeypatch, chunks, vectors, settings)
     reranker = SimpleNamespace(predict=fake_predict)
     assert search_fake_collection(monkeypatch, chunks, vectors, settings, reranker=reranker) == ["second", "first"]
+
+
+# An article that merging pushed down is still reordered when the meaning search has it among its first ones.
+def test_rerank_first_keeps_the_first_meaning_results():
+    settings = make_search_settings(rerank_top_n=1)
+    merged = [{**make_hit(name), "article_id": name} for name in ("both", "words", "meaning")]
+    reranker = SimpleNamespace(predict=fake_predict)
+    ordered = search.rerank_first(reranker, "سؤال", merged, [merged[2], merged[0]], settings)
+    assert [article["article_id"] for article in ordered] == ["meaning", "both", "words"]

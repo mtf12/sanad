@@ -12,7 +12,7 @@ from retrieval.vector_store import DENSE_VECTOR, find_nearest_chunks, open_vecto
 # The chunk fields returned for every search result.
 RESULT_FIELDS = ["chunk_id", "article_id", "law_name", "category", "article_number", "article_title",
                  "legal_status", "status", "repealed_by", "repealed_date", "official_link", "score", "display_text",
-                 "search_text"]
+                 "search_text", "found_chunk_ids"]
 
 
 # Reject a question that is empty or only spaces.
@@ -21,16 +21,17 @@ def check_question(question: str) -> None:
         raise ValueError("The question is empty")
 
 
-# Keep only the best chunk of every article, from chunks ordered best first.
+# Keep the best chunk of every article with the ids of all its found chunks, from chunks ordered best first.
 def group_by_article(chunks: list[dict]) -> list[dict]:
     best_chunks = {}
     for chunk in chunks:
-        best_chunks.setdefault(chunk["article_id"], chunk)
+        article = best_chunks.setdefault(chunk["article_id"], {**chunk, "found_chunk_ids": []})
+        article["found_chunk_ids"].append(chunk["chunk_id"])
     return list(best_chunks.values())
 
 
-# Get the candidate chunks of the searches that are on, merged when there are two.
-def find_candidates(question: str, model, client, settings: Settings, today: date | None) -> list[dict]:
+# Get the candidate chunks of each search that is on, the meaning search first.
+def find_candidates(question: str, model, client, settings: Settings, today: date | None) -> list[list[dict]]:
     ranked_lists = []
     if settings.use_meaning_search:
         query_vector = embed_texts(model, [question], settings.embedding_batch_size)[0]
@@ -39,6 +40,11 @@ def find_candidates(question: str, model, client, settings: Settings, today: dat
     if settings.use_word_search:
         ranked_lists.append(search_by_words(client, settings.collection_name, question, settings.search_candidates,
                                             today))
+    return ranked_lists
+
+
+# Merge the lists of the searches when there are two.
+def merge_candidates(ranked_lists: list[list[dict]], settings: Settings) -> list[dict]:
     return ranked_lists[0] if len(ranked_lists) == 1 else merge_by_rank(ranked_lists, settings.rrf_k)
 
 
@@ -48,6 +54,14 @@ def put_first(first_articles: list[dict], articles: list[dict]) -> list[dict]:
     return first_articles + [article for article in articles if article["article_id"] not in first_ids]
 
 
+# Reorder the first merged articles, with the first ones of the meaning search that merging pushed down.
+def rerank_first(reranker, question: str, articles: list[dict], by_meaning: list[dict],
+                 settings: Settings) -> list[dict]:
+    count = settings.rerank_top_n
+    first = put_first(articles[:count], by_meaning[:count])
+    return put_first(rerank_articles(reranker, question, first, len(first), settings.reranker_batch_size), articles)
+
+
 # Find the best articles for the question, each with its best chunk; an article asked by number comes first.
 def search_laws(question: str, model, client, settings: Settings, top_k: int | None = None,
                 include_repealed: bool = False, reranker=None) -> list[dict]:
@@ -55,8 +69,10 @@ def search_laws(question: str, model, client, settings: Settings, top_k: int | N
     if settings.rerank_top_n and reranker is None:
         raise ValueError("The reranker is on (rerank_top_n) but no reranker model was given")
     today = None if include_repealed else date.today()
-    articles = group_by_article(find_candidates(question, model, client, settings, today))
-    articles = rerank_articles(reranker, question, articles, settings.rerank_top_n, settings.reranker_batch_size)
+    ranked_lists = find_candidates(question, model, client, settings, today)
+    articles = group_by_article(merge_candidates(ranked_lists, settings))
+    if settings.rerank_top_n:
+        articles = rerank_first(reranker, question, articles, group_by_article(ranked_lists[0]), settings)
     if settings.use_direct_lookup:
         articles = put_first(look_up_articles(question, client, settings.collection_name, articles), articles)
     result_count = settings.search_top_k if top_k is None else top_k

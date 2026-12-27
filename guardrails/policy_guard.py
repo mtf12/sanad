@@ -4,7 +4,7 @@ import re
 from fractions import Fraction
 from retrieval.bm25_search import normalize_text
 from retrieval.direct_lookup import (ARABIC_ARTICLE_PATTERN, ENGLISH_ARTICLE_PATTERN, LAW_NUMBER_PATTERNS,
-                                     parse_article_number)
+                                     parse_article_number, shorten_word)
 
 # The number words of Arabic as written after normalization, and of English.
 UNITS = {"واحد": 1, "واحده": 1, "اثنان": 2, "اثنين": 2, "اثنتان": 2, "اثنتين": 2, "اثنا": 2, "اثني": 2, "اثنتا": 2,
@@ -78,6 +78,30 @@ LONE_ONE_PATTERN = re.compile(r"(?<!ty[ -])\bone\b(?![ -]?(?:day|month|year|week
 TOKEN_PATTERN = re.compile(r"\d+(?:\.\d+)?|[^\W\d_]+|[^\w\s-]")
 # The official site writes some amounts reversed: «000,200» is 200,000.
 REVERSED_AMOUNT_PATTERN = re.compile(r"(?<![\d,.])000(?:,000)*,\d+")
+
+
+# The number of a list item written inside a line, «1. ... 2. ...».
+INLINE_LIST_PATTERN = re.compile(r"(?<![\d.,(])(\d{1,2})[.)]\s+(?=[^\W\d_])")
+
+
+# «إحدى إمارات الدولة» in an article, which an answer can write «إمارة واحدة».
+ONE_OF_PATTERN = re.compile(r"(?<![ء-ي])[وفبلك]?(?:احد|احدي)\s+([ء-ي]+)")
+ONE_THING_PATTERN = re.compile(r"(?<![ء-ي])([ء-ي]+)\s+(?:ال)?واحده?(?![ء-ي])(?!\s+و)")
+# A count of listed things, «ثلاث حالات» or «(3) ثلاث حالات».
+LIST_COUNT_PATTERN = re.compile(r"((?:\(?\d{1,2}\)?\s+)?[^\W\d_]+|\(?\d{1,2}\)?)\s+"
+                                r"(?:حالات|شروط|فئات|انواع|التزامات|متطلبات|ضوابط|"
+                                r"cases|conditions|categories|types|requirements)(?!\w)", re.IGNORECASE)
+# The mark at the start of a list line, «1.» or «أ.», and the order of the letters.
+LIST_MARK_PATTERN = re.compile(r"^\s*(\d{1,2}|[ء-ي])\s*[.)\-–ـ]", re.MULTILINE)
+LIST_LETTERS = "ابجدهوزحطيكلمنسعفصقرشتثخذضظغ"
+
+
+# Remove the numbers of a list written in one line; they count up from 1 and are not amounts.
+def remove_list_numbers(text: str) -> str:
+    numbers = [int(number) for number in INLINE_LIST_PATTERN.findall(text)]
+    if len(numbers) < 2 or numbers != list(range(1, len(numbers) + 1)):
+        return text
+    return INLINE_LIST_PATTERN.sub(" | ", text)
 
 
 # Put the groups of a reversed amount back in order.
@@ -256,6 +280,24 @@ def remove_names_and_links(text: str, articles: list[dict]) -> str:
     return text
 
 
+# Give the length of every list in a normalized article text.
+def find_list_lengths(text: str) -> set:
+    marks = LIST_MARK_PATTERN.findall(text)
+    numbers = [int(mark) for mark in marks if mark.isdecimal()]
+    letters = [LIST_LETTERS.find(mark) + 1 for mark in marks if not mark.isdecimal()]
+    return {place for places in (numbers, letters) for place, following in zip(places, places[1:] + [1])
+            if following == 1}
+
+
+# Remove the counts of things the cited articles list, and «one» of the things they say «one of» about.
+def remove_counts(text: str, cited: list[dict]) -> str:
+    texts = [normalize_text(article["full_text"]) for article in cited]
+    lengths = set().union(*(find_list_lengths(article_text) for article_text in texts))
+    things = {shorten_word(word) for article_text in texts for word in ONE_OF_PATTERN.findall(article_text)}
+    text = ONE_THING_PATTERN.sub(lambda match: " | " if shorten_word(match[1]) in things else match[0], text)
+    return LIST_COUNT_PATTERN.sub(lambda match: " | " if extract_amounts(match[1]) <= lengths else match[0], text)
+
+
 # Write an amount for the reason of a rejection.
 def format_amount(amount) -> str:
     if isinstance(amount, tuple):
@@ -316,7 +358,8 @@ def find_wrong_reference(text: str, cited: list[dict], articles: list[dict]) -> 
 
 # Check that every amount of a sentence is in an article this sentence cites.
 def find_unsupported_amount(text: str, cited: list[dict], articles: list[dict]) -> str | None:
-    amounts = extract_amounts(remove_names_and_links(text, articles))
+    text = remove_names_and_links(remove_list_numbers(text), articles)
+    amounts = extract_amounts(remove_counts(text, cited))
     if not amounts:
         return None
     if not cited:

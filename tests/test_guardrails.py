@@ -224,3 +224,34 @@ def test_guard_checks_law_names():
     assert "article 5" in check_answer(wrong, articles)
     named = [{"text": f"تنص {other['law_name']} على ذلك، والرابط {other['annex_url']}", "citations": citations}]
     assert check_answer(named, articles) is None
+
+
+# The numbers of a list written in one line are not amounts; a wrong amount inside the list is still caught.
+@pytest.mark.parametrize("sentence, accepted", [
+    ("يقوم الضابط بالآتي: 1. التأكد من التجهيز. 2. تأمين المستلزمات. 3. التنسيق مع الشرطة.", True),
+    ("يقوم الضابط بالآتي: 1. التأكد من التجهيز. 2. دفع 700 درهم.", False),
+    ("تبلغ الغرامة: 5. وتضاعف عند التكرار.", False),
+])
+def test_guard_reads_a_list_in_one_line(sentence, accepted):
+    article = make_article("يتولى الضابط التأكد من التجهيز وتأمين المستلزمات والتنسيق مع الشرطة.")
+    citation = {"article_id": article["article_id"], "clause": ""}
+    assert (check_answer([{"text": sentence, "citations": [citation]}], [article]) is None) == accepted
+
+
+# «One emirate» needs an article that says «one of», and a count of cases needs a list of that length.
+@pytest.mark.parametrize("sentence, text, accepted", [
+    ("إذا أقيمت في إمارة واحدة", "لإقامة الفعالية في إحدى إمارات الدولة", True),
+    ("إذا أقيمت في إمارة واحدة", "لإقامة الفعالية في إمارتين", False),
+    ("خلال يوم واحد", "على أحد الزوجين خلال أسبوع", False),
+    ("بنسخة واحدة", "على أحد الزوجين تقديم نسختين", False),
+    ("خلال واحد وعشرين يومًا", "على أحد الزوجين خلال أسبوع", False),
+    ("في أي من ثلاث حالات", "1. يجب التعيين:\nأ. الأولى.\nب. الثانية.\nج. الثالثة.\n2. يجوز ذلك.", True),
+    ("في أي من (3) ثلاث حالات", "أ. الأولى.\nب. الثانية.\nج. الثالثة.", True),
+    ("في 3 حالات", "أ. الأولى.\nب. الثانية.\nج. الثالثة.", True),
+    ("في (3) أربع حالات", "أ. الأولى.\nب. الثانية.\nج. الثالثة.", False),
+    ("يجوز في حالتين أو أربع حالات", "أ. الأولى.\nب. الثانية.\nج. الثالثة.", False),
+    ("It is required in three cases", "1. الأولى.\n2. الثانية.\n3. الثالثة.", True),
+    ("المهلة ثلاثة أيام", "1. الأولى.\n2. الثانية.\n3. الثالثة.", False),
+])
+def test_guard_reads_counts_of_things(sentence, text, accepted):
+    assert (check_sentence(sentence, text) is None) == accepted

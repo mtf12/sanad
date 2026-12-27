@@ -12,6 +12,10 @@ from monitoring.tracing import record_failed_call, record_usage, trace_step
 
 logger = logging.getLogger(__name__)
 
+BUSY_STATUS = 503  # Gemini says its servers are full for now
+BUSY_WAIT_SECONDS = 4  # rest before trying both models again
+SHORTEST_CALL_SECONDS = 2  # no second round with less time left
+
 
 # Gemini gave no usable answer.
 class LlmError(Exception):
@@ -54,6 +58,15 @@ def plan_attempts(settings: Settings) -> list[tuple[str, float]]:
     return [(settings.llm_model, 0.5), (settings.llm_spare_model, 1.0)]
 
 
+# Rest when Gemini is only busy and there is time left; tell if a second round is worth trying.
+def wait_when_busy(error: Exception, deadline: float) -> bool:
+    time_after_wait = deadline - time.monotonic() - BUSY_WAIT_SECONDS
+    if getattr(error, "status_code", None) != BUSY_STATUS or time_after_wait < SHORTEST_CALL_SECONDS:
+        return False
+    time.sleep(BUSY_WAIT_SECONDS)
+    return True
+
+
 # Make one call and read its JSON answer and token numbers.
 def call_model(client, model: str, prompt: str, system_text: str, schema: dict, thinking_level: str,
                timeout_seconds: float) -> dict:
@@ -79,7 +92,7 @@ def call_model(client, model: str, prompt: str, system_text: str, schema: dict, 
     }
 
 
-# Ask for a JSON answer before the deadline (a time.monotonic value), trying the models in order.
+# Ask for a JSON answer before the deadline (a time.monotonic value), trying the models in order, twice when busy.
 def generate_json(client, settings: Settings, prompt: str, system_text: str, schema: dict, thinking_level: str,
                   deadline: float, counter: CallCounter | None = None) -> dict:
     if client is None:
@@ -87,7 +100,10 @@ def generate_json(client, settings: Settings, prompt: str, system_text: str, sch
     counter = counter or CallCounter()
     started, calls_before = time.monotonic(), counter.calls
     last_error = None
-    for model, time_share in plan_attempts(settings):
+    attempts = plan_attempts(settings)
+    for number, (model, time_share) in enumerate(attempts * 2):
+        if number == len(attempts) and not wait_when_busy(last_error, deadline):
+            break
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise LlmError("The deadline of the question passed")

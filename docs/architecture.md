@@ -144,10 +144,11 @@ repeating finished work.
 3. **Merge:** RRF, equal weights, `k = 60`. Chunks of the same article become one result, keeping the best chunk.
    This grouping is also applied to the meaning-only search, before the baseline is measured.
 4. **Rerank:** `bge-reranker-v2-m3` from `../shared-models/` reads the question with the best chunk of each of the
-   first N articles, not with the full article. `max_length = 640`, so a full chunk and a normal question both fit.
+   first N articles of the merge and the first N of the meaning search, not with the full article. `max_length = 640`, so a full chunk and a normal question both fit.
    The rest keep their merged order. It runs in fp16 too, if Hit@1 and MRR do not drop.
 5. **Result:** the best 5 articles. The writer gets the **full article**. An article above 1,500 tokens gives the
-   found chunk with the one before it and the one after it.
+   best found chunk with the one before it and the one after it, and the next found chunk that is not one of them,
+   because the answer of a long table can be in another part than the best one.
 
 **Repealed articles** (repealed by their own text, or `repealed_by` with a date that has passed) stay out of the normal
 search. They appear only in direct lookup or when the question is about the past, always marked as repealed.
@@ -227,7 +228,7 @@ LangGraph draws the steps as a fixed map. The model never invents a step.
   terms on the official pages before writing code. If a name is not available, use the closest official free Flash model and
   write it in the final report.
 - **Thinking level:** low for F, medium for writing. Do not send `temperature`, `top_p` or `top_k`.
-- **Timeout:** the main model once (at most half of the time left, and never over 20 seconds), then the spare model once. A simple question has 60 seconds in total, all calls included;
+- **Timeout:** the main model once (at most half of the time left, and never over 20 seconds), then the spare model once. When Gemini answers that it is busy (503), both are tried once more after 4 seconds. A simple question has 60 seconds in total, all calls included;
   after that the user gets the fixed sentence and the found articles.
 - **Structured output:** `lead` (short answer) and `body` (details), each a list of sentences, every sentence with its own
   `citations` (article id and clause); `found` (true or false).
@@ -396,8 +397,8 @@ An Arabic BERT classifier, an MCP server, a model trained from scratch.
 
 | Point | Decided in |
 |---|---|
-| Half or full precision for `bge-m3` | step 1, from 200 chunks: fp16 for the index. Questions: full, on the CPU (2026-12-26) |
-| N for the reranker | step 3, by the rule in layer D: 10 |
+| Half or full precision for `bge-m3` | step 1, from 200 chunks: fp16 for the index and, on the CPU too, for the questions (2026-12-27): 0.7 s instead of 3.2 s, because the two full models did not fit in 8 GB |
+| N for the reranker | step 3, by the rule in layer D: 10. From 2026-12-27 the first 10 of the meaning search too, about 14 articles: merging pushed down articles only that search finds |
 | Half or full precision for the reranker | step 3, from Hit@1 and MRR: fp16 on the GPU. Now full, on the CPU (2026-12-26); Hit@5 not measured again |
 | At most 3 of the 5 articles from one law | step 3, from the numbers: removed, same results |
 | Which old messages go with a question | step 4, only if the follow-up test fails |

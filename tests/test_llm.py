@@ -80,6 +80,27 @@ def test_all_attempts_fail():
     assert counter.calls == 2
 
 
+# When both models are busy the client rests once and tries them again.
+def test_busy_models_are_tried_again(monkeypatch):
+    rests = []
+    monkeypatch.setattr("model.llm_client.BUSY_WAIT_SECONDS", 4)
+    monkeypatch.setattr(time, "sleep", rests.append)
+    client = FakeClient(status_error(503), status_error(503), "{}")
+    result = ask(client)
+    assert (result["model"], result["calls"], rests) == (MAIN, 3, [4])
+
+
+# A second busy round, another error or too little time ends the tries.
+@pytest.mark.parametrize("status, seconds, calls", [(503, 60, 4), (500, 60, 2), (429, 60, 2), (503, 5, 2)])
+def test_end_of_the_tries(monkeypatch, status, seconds, calls):
+    monkeypatch.setattr("model.llm_client.BUSY_WAIT_SECONDS", 4)
+    monkeypatch.setattr(time, "sleep", lambda wait: None)
+    client = FakeClient(*[status_error(status)] * 4)
+    with pytest.raises(LlmError):
+        ask(client, seconds=seconds)
+    assert len(client.calls) == calls
+
+
 # A limit on the last model is reported as the limit, and a limit only on the main one is not.
 def test_final_limit():
     with pytest.raises(LlmLimitError):

@@ -269,7 +269,8 @@ def load_asked_articles(article_ids: list[str], client, collection_name: str,
     catalogue = load_catalogue(client, collection_name)
     found = {article["article_id"]: article for article in found_articles}
     first_chunk_ids = [catalogue["articles"][article_id][0] for article_id in article_ids if article_id not in found]
-    found.update({chunk["article_id"]: chunk for chunk in load_chunks_by_id(client, collection_name, first_chunk_ids)})
+    found.update({chunk["article_id"]: {**chunk, "found_chunk_ids": [chunk["chunk_id"]]}
+                  for chunk in load_chunks_by_id(client, collection_name, first_chunk_ids)})
     articles = [{**found[article_id], "score": 1.0} for article_id in article_ids]
     return [{**article, "legal_status": "repealed"} if is_repealed(article, date.today()) else article
             for article in articles]

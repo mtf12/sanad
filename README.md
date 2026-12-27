@@ -35,7 +35,7 @@ question
        greeting / out of scope -> fixed reply
        simple question         -> search -> one writer
        comparison or report    -> researcher -> analyst -> writer -> reviewer
-  -> search             meaning + words, merged, the first 10 reranked, direct lookup by article number
+  -> search             meaning + words, merged, the first 10 of the merge and of the meaning search reranked, direct lookup by article number
   -> output guard       plain code checks citations and numbers before anything is shown
   -> answer word by word, then the text of the article
 ```
@@ -132,7 +132,8 @@ so any other setting must be added there too.
 | `EMBEDDING_MODEL_PATH`, `RERANKER_MODEL_PATH` | `../shared-models/...` | the model folders |
 | `LAWS_DATA_DIR`, `STOPPED_LAWS_PATH`, `INDEX_DIR` | under `data/` | what the server reads |
 | `MODEL_DEVICE` | `cpu` | where the two local models run: `cpu` or `mps` (the GPU of a Mac) |
-| `EMBEDDING_HALF_PRECISION`, `RERANKER_HALF_PRECISION` | false | half precision (fp16): set true only with `mps`, it was much slower on a CPU |
+| `EMBEDDING_HALF_PRECISION` | true | half precision (fp16), like the saved index: one short question is fast on a CPU too, and it takes half the memory |
+| `RERANKER_HALF_PRECISION` | false | half precision (fp16): set true only with `mps`, it was much slower on a CPU |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | empty | both set: monitoring on |
 | `LANGFUSE_BASE_URL` | `https://cloud.langfuse.com` | the EU cloud |
 | `USE_REPORT_TEAM` | true | false: big requests go to one writer |

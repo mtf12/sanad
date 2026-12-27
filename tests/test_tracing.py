@@ -110,7 +110,7 @@ def test_one_trace_per_question(langfuse):
     assert (details["status"], details["reason"], details["route"], details["model_calls"]) == \
         ("answered", None, "simple", 2)
     assert details["found_article_ids"] == details["cited_article_ids"] == [ARTICLE_ID]
-    assert details["prompt_versions"] == {"understand": "understand-1", "write": "write-2"}
+    assert details["prompt_versions"] == {"understand": "understand-2", "write": "write-3"}
     assert set(details["seconds"]) == {"understand", "search", "write", "check", "total"}
     assert "ثلاثين يومًا عن كل سنة" not in dump(trace)
 
