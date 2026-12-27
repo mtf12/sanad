@@ -44,7 +44,7 @@ The full design is in [docs/architecture.md](docs/architecture.md).
 
 ## Measured numbers
 All measured on one Apple laptop with 8 GB of memory. The test questions were written while building Sanad and
-checked against the law texts by a second software agent, **not by a lawyer**.
+checked against the law texts, **not by a lawyer**.
 
 | What | Result | Limit of the number |
 |---|---|---|
@@ -113,6 +113,20 @@ The image uses full precision for the models, because half precision was much sl
 `.github/workflows/cd.yml` builds the image on GitHub for amd64 and arm64. It runs only by hand
 (Actions, "Sanad CD"), and pushes to `ghcr.io` only when the box is ticked. It was never run.
 
+## Website on Vercel
+Vercel serves the pages and the law texts, even when the server is off. Only the chat reaches the server:
+[website/vercel.json](website/vercel.json) passes `/ask`, `/feedback` and `/conversations` to it.
+
+| Change | What to do |
+|---|---|
+| Python code | restart the server |
+| pages, styles or scripts in `ui/`, or `website/vercel.json` | `git push origin main:production`: Vercel publishes the `production` branch by itself |
+| the laws | `python -m scripts.export_laws`, then `vercel deploy --prod` inside `website_laws/` |
+
+The law texts are a second Vercel project (`website_laws/`), because law data is not kept in this repository.
+The project of the website needs two variables: `ANSWER_SERVER` (the https address of the server) and `WEBSITE_KEY`
+(the same value as in `.env`). Search engines are told not to list the site (`X-Robots-Tag` in the same file).
+
 ## Settings
 Every setting is in [config/settings.py](config/settings.py) and can be changed by an environment variable of
 the same name, or in `.env`.
@@ -126,7 +140,8 @@ so any other setting must be added there too.
 | `DATABASE_URL` | empty | PostgreSQL; empty keeps conversations in memory until restart |
 | `IP_HASH_SALT` | random at each start | secret for the hash of IP addresses |
 | `TRUSTED_PROXIES` | `[]` | only these addresses may set `X-Forwarded-For` |
-| `DAILY_QUESTION_LIMIT` | 200 | for everyone; one IP address gets a tenth |
+| `WEBSITE_KEY` | empty | secret shared with the website on Vercel, so the server knows the address of its visitors |
+| `DAILY_QUESTION_LIMIT` | 200 | for everyone; one IP address gets 10 of them |
 | `COOKIE_SECURE` | true | set false only to try on `http://127.0.0.1` in Safari |
 | `LOAD_MODELS` | true | false: law pages only |
 | `EMBEDDING_MODEL_PATH`, `RERANKER_MODEL_PATH` | `../shared-models/...` | the model folders |
@@ -169,5 +184,6 @@ python -m eval.run_answer_eval --report                      # report only, no c
 | `database/` | PostgreSQL schema and queries, and the memory store |
 | `monitoring/` | Langfuse |
 | `scripts/`, `eval/`, `tests/` | index building, measurements, tests |
+| `website/`, `website_laws/` | Vercel settings of the website and of the law texts |
 | `docs/` | design, architecture, data sources, limitations, hosting |
 | `config/` | settings and logging |

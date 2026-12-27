@@ -237,7 +237,8 @@ def ask(request: Request, body: AskBody = Depends(read_ask_body)) -> StreamingRe
         conversation_id = read_id(body.conversation_id)
         if not (conversation_id and user_id and state.db.load_conversation(state.store, user_id, conversation_id)):
             raise build_error(404, "not_found", body.language)
-    ip_hash = hash_ip(find_client_ip(request, state.settings.trusted_proxies), state.ip_salt)
+    website_key = state.settings.website_key.get_secret_value()
+    ip_hash = hash_ip(find_client_ip(request, state.settings.trusted_proxies, website_key), state.ip_salt)
     user_id = reserve_question(state, token, user_id, ip_hash, body.language)
     job = {"question": body.question.replace("\x00", ""), "conversation_id": conversation_id,
            "language": body.language, "user_id": user_id, "ip_hash": ip_hash}

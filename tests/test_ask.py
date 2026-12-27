@@ -10,7 +10,7 @@ from datetime import date, timedelta
 import pytest
 from fastapi.testclient import TestClient
 import api.main
-from api.auth import COOKIE_NAME
+from api.auth import COOKIE_NAME, WEBSITE_KEY_HEADER, WEBSITE_VISITOR_HEADER
 from config.settings import Settings
 from database import connection, memory_store
 from tests.test_answer import ARTICLE_ID, FakeLibrary, make_article, sent, understood, written
@@ -275,6 +275,25 @@ def test_forwarded_header_only_from_our_proxy(start, proxies, second_status):
     statuses = [client.post("/ask", json={"question": QUESTION}, headers={"X-Forwarded-For": address}).status_code
                 for address in ("198.51.100.1", "198.51.100.2")]
     assert statuses == [200, second_status]
+
+
+# The visitor address from the website counts only with the right secret key.
+@pytest.mark.parametrize("sent_key, second_status", [("right-key", 200), ("wrong-key", 429), ("", 429)])
+def test_visitor_address_needs_website_key(start, sent_key, second_status):
+    client = start(website_key="right-key", ip_questions_per_minute=1)
+    statuses = [client.post("/ask", json={"question": QUESTION},
+                            headers={WEBSITE_KEY_HEADER: sent_key, WEBSITE_VISITOR_HEADER: address}).status_code
+                for address in ("198.51.100.1", "198.51.100.2")]
+    assert statuses == [200, second_status]
+
+
+# Without a key in the settings, an empty key in the request is not trusted.
+def test_empty_website_key_trusts_no_one(start):
+    client = start(ip_questions_per_minute=1)
+    statuses = [client.post("/ask", json={"question": QUESTION},
+                            headers={WEBSITE_KEY_HEADER: "", WEBSITE_VISITOR_HEADER: address}).status_code
+                for address in ("198.51.100.1", "198.51.100.2")]
+    assert statuses == [200, 429]
 
 
 # A follow-up reads the last three messages of its own conversation only.

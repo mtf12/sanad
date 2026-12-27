@@ -22,17 +22,22 @@ def list_laws(request: Request) -> list[dict]:
     return request.app.state.library["laws"]
 
 
-# Return one full clean law, found only through the loaded list.
-@router.get("/laws/{doc_id}")
-def get_law(doc_id: str, request: Request) -> dict:
-    library = request.app.state.library
-    summary = library["by_id"].get(doc_id)
-    if summary is None:
-        raise HTTPException(status_code=404, detail={"error": "law_not_found", "message": "No law has this id."})
+# Read the whole text of a law, or only its summary when it was stopped.
+def read_law(library: dict, doc_id: str) -> dict:
+    summary = library["by_id"][doc_id]
     if summary["stopped"]:
         return summary
     law = json.loads(library["files"][doc_id].read_text(encoding="utf-8"))
     return {**law, "stopped": False}
+
+
+# Return one law, found only through the loaded list.
+@router.get("/laws/{doc_id}")
+def get_law(doc_id: str, request: Request) -> dict:
+    library = request.app.state.library
+    if doc_id not in library["by_id"]:
+        raise HTTPException(status_code=404, detail={"error": "law_not_found", "message": "No law has this id."})
+    return read_law(library, doc_id)
 
 
 # Send one page file.

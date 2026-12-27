@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr = SecretStr("")  # secrets are never printed or logged
     database_url: SecretStr = SecretStr("")  # empty: chats are lost on restart
     ip_hash_salt: SecretStr = SecretStr("")  # empty: new random salt every run
+    website_key: SecretStr = SecretStr("")  # shared with the website on Vercel
     langfuse_public_key: SecretStr = SecretStr("")  # monitoring needs both keys
     langfuse_secret_key: SecretStr = SecretStr("")
     langfuse_base_url: str = "https://cloud.langfuse.com"  # EU cloud

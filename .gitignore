@@ -12,6 +12,8 @@ data/processed/
 data/index/
 data/datasets/
 data/site_laws/
+website/public/
+website_laws/public/
 eval/results/
 *.log
 .DS_Store

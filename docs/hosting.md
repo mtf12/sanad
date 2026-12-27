@@ -1,7 +1,7 @@
 # Hosting comparison
 
 Facts read from the official pages on 26 December 2026. Free plans and prices change: check the page before relying on a line.
-Nothing here was tried: no account was created and nothing was published.
+Only the last way was tried: the server on the laptop behind ngrok, and the website on Vercel (27 December 2026).
 
 ## What Sanad needs
 - **Disk:** two models of 2.1 GB each, an index of 384 MB, law files of 39 MB (180 MB with all processed files), plus the image.
@@ -44,7 +44,7 @@ With an outside database, set `DATABASE_URL` to its address (change it in `docke
 | Tool | Free offer | Works with Sanad? |
 |---|---|---|
 | [Cloudflare quick tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) | free, no account | **no**: it does not support Server-Sent Events, so `/ask` fails |
-| ngrok ([limits](https://ngrok.com/docs/pricing-limits/free-plan-limits), [warning page](https://ngrok.com/docs/faq/browser-warning)) | 1 GB out and 20,000 requests a month | likely: visitors see a warning page on the first GET, POST is not affected; the pages do not mention Server-Sent Events |
+| ngrok ([limits](https://ngrok.com/docs/pricing-limits/free-plan-limits), [warning page](https://ngrok.com/docs/faq/browser-warning)) | 1 GB out and 20,000 requests a month | yes, tried: the events arrive one by one; visitors of the direct link see a warning page on the first GET |
 | [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) | free personal plan for non-commercial use, beta | unknown: a bandwidth limit without a number; Server-Sent Events not mentioned |
 
 ## Recommendation
@@ -89,3 +89,12 @@ The decision belongs to the owner of the project.
    events back. Also check that two devices do not share one daily limit: that would mean the visitor's address is
    not reaching the server.
 5. Close ngrok after the demo.
+
+## Steps: website on Vercel, answers from the laptop
+Visitors open the Vercel address and never see the ngrok one.
+1. Do steps 1 to 3 above, and put a long random `WEBSITE_KEY` in `.env`.
+2. Create a Vercel project for the law texts and upload them with the command in the README.
+3. Create a Vercel project from the repository: root folder `website`, production branch `production`, and two variables,
+   `ANSWER_SERVER` (the ngrok address) and `WEBSITE_KEY` (the same value). A push to `production` publishes it.
+4. When the laptop is off, the pages and the law texts still open, and the chat says that Sanad cannot be reached.
+   Vercel waits at most 120 seconds for a quiet server; Sanad sends a ping every 5 seconds.

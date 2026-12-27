@@ -11,6 +11,8 @@ logger = logging.getLogger(__name__)
 
 COOKIE_NAME = "sanad_session"  # the session cookie
 COOKIE_SECONDS = 30 * 24 * 3600  # 30 days, how long the browser keeps it
+WEBSITE_KEY_HEADER = "x-sanad-website-key"  # secret that our website on Vercel adds to its requests
+WEBSITE_VISITOR_HEADER = "x-vercel-forwarded-for"  # address of the visitor, written by Vercel
 
 
 # Hash the session token, the only form of it that is stored.
@@ -32,8 +34,17 @@ def hash_ip(ip_address: str, salt: bytes) -> str:
     return hmac.new(salt, ip_address.encode(), hashlib.sha256).hexdigest()
 
 
-# Give the address of the visitor; X-Forwarded-For is read only when our own proxy sent the request.
-def find_client_ip(request: Request, trusted_proxies: list[str]) -> str:
+# Tell whether our website sent the request; an empty key in the settings trusts no one.
+def is_from_website(request: Request, website_key: str) -> bool:
+    sent_key = request.headers.get(WEBSITE_KEY_HEADER, "")
+    return bool(website_key) and hmac.compare_digest(sent_key.encode(), website_key.encode())
+
+
+# Give the address of the visitor; the headers are read only when our website or our own proxy sent the request.
+def find_client_ip(request: Request, trusted_proxies: list[str], website_key: str) -> str:
+    visitor = request.headers.get(WEBSITE_VISITOR_HEADER, "").strip()
+    if visitor and is_from_website(request, website_key):
+        return visitor
     peer = request.client.host if request.client else "unknown"
     if peer not in trusted_proxies:
         return peer

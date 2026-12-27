@@ -1,0 +1,52 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "mkdir -p public && cp -R ../ui/pages ../ui/assets public/",
+  "outputDirectory": "public",
+  "git": { "deploymentEnabled": { "main": false } },
+  "routes": [
+    {
+      "src": "/(.*)",
+      "headers": {
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "X-Robots-Tag": "noindex, nofollow"
+      },
+      "continue": true
+    },
+    {
+      "src": "/(ask|feedback|conversations/[^/]+)",
+      "dest": "${ANSWER_SERVER}/$1",
+      "env": ["ANSWER_SERVER"],
+      "transforms": [
+        {
+          "type": "request.headers",
+          "op": "set",
+          "target": { "key": "x-sanad-website-key" },
+          "args": "$WEBSITE_KEY",
+          "env": ["WEBSITE_KEY"]
+        },
+        {
+          "type": "request.headers",
+          "op": "set",
+          "target": { "key": "ngrok-skip-browser-warning" },
+          "args": "1"
+        },
+        { "type": "response.headers", "op": "delete", "target": { "key": "ngrok-agent-ips" } },
+        { "type": "response.headers", "op": "delete", "target": { "key": "ngrok-error-code" } }
+      ]
+    },
+    { "src": "/laws", "dest": "https://sanad-laws-texts.vercel.app/laws.json" },
+    { "src": "/laws/([^/]+)", "dest": "https://sanad-laws-texts.vercel.app/laws/$1.json" },
+    { "src": "/", "dest": "/pages/home.html" },
+    { "src": "/en/?", "dest": "/pages/home-en.html" },
+    { "src": "/(library|chat)/?", "dest": "/pages/$1.html" },
+    { "src": "/en/(library|chat)/?", "dest": "/pages/$1-en.html" },
+    { "src": "/law/[^/]+", "dest": "/pages/law.html" },
+    { "src": "/en/law/[^/]+", "dest": "/pages/law-en.html" },
+    { "handle": "filesystem" },
+    { "src": "/en/.*", "status": 404, "dest": "/pages/not-found-en.html" },
+    { "src": "/.*", "status": 404, "dest": "/pages/not-found.html" }
+  ]
+}
