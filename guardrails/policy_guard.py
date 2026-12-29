@@ -1,10 +1,12 @@
 # Check the written answer before the user sees it: its citations, its law references and its numbers.
 
 import re
+from datetime import date
 from fractions import Fraction
 from retrieval.bm25_search import normalize_text
 from retrieval.direct_lookup import (ARABIC_ARTICLE_PATTERN, ENGLISH_ARTICLE_PATTERN, LAW_NUMBER_PATTERNS,
                                      parse_article_number, shorten_word)
+from retrieval.vector_store import is_repealed
 
 # The number words of Arabic as written after normalization, and of English.
 UNITS = {"واحد": 1, "واحده": 1, "اثنان": 2, "اثنين": 2, "اثنتان": 2, "اثنتين": 2, "اثنا": 2, "اثني": 2, "اثنتا": 2,
@@ -68,6 +70,7 @@ NOT_AMOUNT_PATTERNS = [
     re.compile(r"\b(?:articles?|clauses?|paragraphs?|items?|sections?)\s*(?:no\.?\s*)?\(?\s*\d+\s*\)?"
                r"(?:(?:\s*(?:,|and|or|to))+\s*\(\s*\d+\s*\))*"),
     re.compile(r"^[ \t]*\d{1,3}[ \t]*(?:\)|\.(?!\d)|[-–](?![ \t]*\d))", re.MULTILINE),
+    re.compile(r"\b(?:these|those) two\b(?![ -](?:and|hundred|thousand|million|billion|day|week|month|year|hour))"),
 ]
 PERCENT_PATTERN = re.compile(r"(?:بال|في ال|لل)(?:مائه|مئه|مايه)(?!\w)|[%٪]|per ?cent(?:age)?\b")
 # A list of article numbers, «المواد (29) و(99)»; each one is a reference.
@@ -76,8 +79,29 @@ ARTICLE_LIST_PATTERN = re.compile(r"(?:مواد|مادتين|مادتان|\barti
 LONE_ONE_PATTERN = re.compile(r"(?<!ty[ -])\bone\b(?![ -]?(?:day|month|year|week|hour|time|hundred|thousand|million|"
                               r"billion|third|half|quarter|and a (?:half|third|quarter)))")
 TOKEN_PATTERN = re.compile(r"\d+(?:\.\d+)?|[^\W\d_]+|[^\w\s-]")
+# A time unit alone as the length of a term, «مدة لا تزيد على سنة»; a number or a half after it changes it.
+BARE_UNIT_PATTERN = re.compile(r"(?<![ء-ي])(?:[وفل]?مده|مدته|مدتها|[يت](?:زيد|قل)|[يت]?تجاوز)(?:\s+(?:علي|عن))?\s+"
+                               r"(?:سنه|عام|شهر|اسبوع|يوم|ساعه)(?![ء-ي])(?!\s*\(?\s*\d|\s+و\s*(?:نصف|ربع|ثلث))")
+# A sentence that says something was repealed by a law, and the rest of its line.
+REPEALED_BY_PATTERN = re.compile(r"(?:(?<![ء-ي])[وف]?(?:الغيت?|ملغاه|ملغي)(?![ء-ي])[^.\n]*?بموجب"
+                                 r"|\brepealed\b[^.\n]*?\b(?:by|under)\b)[^\n]*")
 # The official site writes some amounts reversed: «000,200» is 200,000.
 REVERSED_AMOUNT_PATTERN = re.compile(r"(?<![\d,.])000(?:,000)*,\d+")
+
+
+# The words of each time unit: singular, dual and plural.
+TIME_UNITS = {
+    "hour": (["ساعه", "hour"], ["ساعتان", "ساعتين"], ["ساعات", "hours"]),
+    "day": (["يوم", "يوما", "day"], ["يومان", "يومين"], ["ايام", "days"]),
+    "week": (["اسبوع", "اسبوعا", "week"], ["اسبوعان", "اسبوعين"], ["اسابيع", "weeks"]),
+    "month": (["شهر", "شهرا", "month"], ["شهران", "شهرين"], ["اشهر", "شهور", "months"]),
+    "year": (["سنه", "عام", "عاما", "year"], ["سنتان", "سنتين", "عامان", "عامين"],
+             ["سنوات", "سنين", "اعوام", "years"]),
+}
+UNIT_WORDS = {word: (unit, form) for unit, forms in TIME_UNITS.items()
+              for form, words in zip(("singular", "dual", "plural"), forms) for word in words}
+# The words that can stand between two words of one number.
+NUMBER_JOINERS = ("و", "and", "a")
 
 
 # The number of a list item written inside a line, «1. ... 2. ...».
@@ -248,13 +272,18 @@ def group_numbers(items: list[tuple | None], english: bool) -> set:
     return values
 
 
-# Give the numbers, fractions and dates a text states, leaving out names such as article and law numbers.
-def extract_amounts(text: str) -> set:
+# Clean a text for reading its numbers: no dates and no names such as article and law numbers.
+def prepare_text(text: str) -> tuple[str, set]:
     text = clean_digits(normalize_text(text).lower())
     text, dates = take_dates(text)
     for pattern in NOT_AMOUNT_PATTERNS:
         text = pattern.sub(" | ", text)
-    text = LONE_ONE_PATTERN.sub(" | ", PERCENT_PATTERN.sub(" | ", text))
+    return LONE_ONE_PATTERN.sub(" | ", PERCENT_PATTERN.sub(" | ", text)), dates
+
+
+# Give the numbers, fractions and dates a text states.
+def extract_amounts(text: str) -> set:
+    text, dates = prepare_text(text)
     english = not re.search("[ء-ي]", text)
     return group_numbers(read_items(text), english) | dates
 
@@ -263,10 +292,70 @@ def extract_amounts(text: str) -> set:
 def find_supported_amounts(article: dict) -> set:
     title_and_text = f"{article['article_title'] or ''}\n{article['full_text']}"
     supported = extract_amounts(title_and_text)
+    if BARE_UNIT_PATTERN.search(normalize_text(title_and_text)):
+        supported.add(1)
     metadata = " ".join(article[field] or "" for field in ("effective_date", "repealed_date"))
     supported |= extract_amounts(metadata)
     dates = [amount for amount in supported if isinstance(amount, tuple)]
     return supported | {year for year, _, _ in dates}
+
+
+# Read a word as a time unit, with its form and whether it has «ال».
+def read_time_unit(word: str) -> tuple[str, str, bool] | None:
+    for prefix in [""] + WORD_PREFIXES:
+        rest = word[len(prefix):]
+        if word.startswith(prefix) and rest in UNIT_WORDS:
+            return (*UNIT_WORDS[rest], prefix.endswith(("ال", "لل")))
+    return None
+
+
+# Find where the number written just before a unit starts; «(6) ستة» is one number.
+def find_number_start(words: list[str], place: int) -> int:
+    start, has_digits = place, False
+    for index in range(place - 1, -1, -1):
+        word = words[index]
+        if word[0].isdecimal() and not has_digits:
+            start, has_digits = index, True
+        elif read_number_word(word):
+            start = index
+        elif word in NUMBER_JOINERS and index:
+            if words[index - 1] not in NUMBER_JOINERS and not read_number_word(words[index - 1]):
+                break
+        elif word not in ("(", ")"):
+            break
+    return start
+
+
+# Split the numbers of a text into those with a time unit, the units without a number, and the other numbers.
+def read_time_amounts(text: str) -> tuple[set, set, set]:
+    words = TOKEN_PATTERN.findall(text.replace("\n", " | "))
+    english = not re.search("[ء-ي]", text)
+    with_unit, without_number, used = set(), set(), set()
+    for place, word in enumerate(words):
+        found = read_time_unit(word)
+        if not found:
+            continue
+        unit, form, definite = found
+        start = find_number_start(words, place)
+        if form == "dual":
+            with_unit.add((2, unit))
+            used.update(range(start, place + 1))
+        elif start < place:
+            values = group_numbers(read_items(" ".join(words[start:place])), english)
+            with_unit.update((value, unit) for value in values)
+            used.update(range(start, place))
+        elif words[place + 1:place + 2] in (["واحد"], ["واحده"], ["واحدا"]):
+            with_unit.add((1, unit))
+            used.add(place + 1)
+        elif form == "singular" and not definite:
+            without_number.add((1, unit))
+    rest = " ".join("|" if place in used else word for place, word in enumerate(words))
+    return with_unit, without_number, group_numbers(read_items(rest), english)
+
+
+# Give «one» of every unit written alone as the length of a term, «مدة لا تزيد على سنة».
+def find_bare_terms(text: str) -> set:
+    return {(1, read_time_unit(match[0].split()[-1])[0]) for match in BARE_UNIT_PATTERN.finditer(text)}
 
 
 # Remove the law names and the article links from a sentence; their digits are not amounts.
@@ -338,6 +427,15 @@ def find_named_laws(text: str, cited: list[dict], articles: list[dict]) -> set:
             and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text)}
 
 
+# Give the laws that repealed an article, from its data and its own text; none when it is in force.
+def find_repealing_laws(article: dict) -> set:
+    if not is_repealed(article, date.today()):
+        return set()
+    from_data = re.findall(r"-(\d+)-(\d{4})$", article.get("repealed_by") or "")
+    repeal_lines = REPEALED_BY_PATTERN.findall(normalize_text(article["full_text"]))
+    return set(from_data) | find_references("\n".join(repeal_lines))[1]
+
+
 # Check that every law and article named in a sentence belong to what it cites.
 def find_wrong_reference(text: str, cited: list[dict], articles: list[dict]) -> str | None:
     article_numbers, laws = find_references(text)
@@ -345,21 +443,28 @@ def find_wrong_reference(text: str, cited: list[dict], articles: list[dict]) -> 
     written = [f"{article['law_name']}\n{article['full_text']}" for article in cited]
     written_numbers, written_laws = find_references("\n".join(written))
     cited_laws = {(article["number"], article["year"]) for article in cited}
-    unknown_laws = laws - cited_laws - written_laws
+    says_repealed = REPEALED_BY_PATTERN.search(normalize_text(text).lower())
+    repealers = {article["article_id"]: find_repealing_laws(article) if says_repealed else set() for article in cited}
+    unknown_laws = laws - cited_laws - written_laws - set().union(*repealers.values())
     if unknown_laws:
         return "names law {} of {} that it does not cite.".format(*sorted(unknown_laws)[0])
     for number in article_numbers:
         own = [article for article in cited if article["article_number"] == number
-               and (not laws or (article["number"], article["year"]) in laws)]
+               and (not laws or (article["number"], article["year"]) in laws
+                    or laws <= repealers[article["article_id"]])]
         if not own and number not in written_numbers:
             return f"names article {number} that it does not cite from that law."
     return None
 
 
+# Remove from a sentence the digits that are not amounts: list numbers, names, links and counts.
+def remove_non_amounts(text: str, cited: list[dict], articles: list[dict]) -> str:
+    return remove_counts(remove_names_and_links(remove_list_numbers(text), articles), cited)
+
+
 # Check that every amount of a sentence is in an article this sentence cites.
 def find_unsupported_amount(text: str, cited: list[dict], articles: list[dict]) -> str | None:
-    text = remove_names_and_links(remove_list_numbers(text), articles)
-    amounts = extract_amounts(remove_counts(text, cited))
+    amounts = extract_amounts(remove_non_amounts(text, cited, articles))
     if not amounts:
         return None
     if not cited:
@@ -371,6 +476,26 @@ def find_unsupported_amount(text: str, cited: list[dict], articles: list[dict]) 
     return f"states {written}, which is not in the articles it cites."
 
 
+# Check that no number of a sentence has a time unit the cited articles give only with other units.
+def find_wrong_time_unit(text: str, cited: list[dict], articles: list[dict]) -> str | None:
+    sentence = prepare_text(remove_non_amounts(text, cited, articles))[0]
+    claimed = read_time_amounts(sentence)[0] | find_bare_terms(sentence)
+    with_unit, allowed, other_numbers = set(), set(), set()
+    for article in cited:
+        article_text = prepare_text(f"{article['article_title'] or ''}\n{article['full_text']}")[0]
+        pairs, without_number, others = read_time_amounts(article_text)
+        with_unit |= pairs | find_bare_terms(article_text)
+        allowed |= without_number
+        other_numbers |= others
+    numbers_with_unit = {value for value, _ in with_unit}
+    wrong = [(value, unit) for value, unit in claimed - with_unit - allowed
+             if value in numbers_with_unit and value not in other_numbers]
+    if not wrong:
+        return None
+    written = ", ".join(sorted(f"{format_amount(value)} {unit}" for value, unit in wrong))
+    return f"states {written}, but the articles it cites give that number with another time unit."
+
+
 # Give the reason the answer is rejected, or None when it passes the three checks.
 def check_answer(sentences: list[dict], articles: list[dict]) -> str | None:
     by_id = {article["article_id"]: article for article in articles}
@@ -380,7 +505,8 @@ def check_answer(sentences: list[dict], articles: list[dict]) -> str | None:
     for place, sentence in enumerate(sentences, start=1):
         cited = [by_id[citation["article_id"]] for citation in sentence["citations"]]
         problem = find_wrong_reference(sentence["text"], cited, articles) \
-            or find_unsupported_amount(sentence["text"], cited, articles)
+            or find_unsupported_amount(sentence["text"], cited, articles) \
+            or find_wrong_time_unit(sentence["text"], cited, articles)
         if problem:
             return f"Sentence {place} {problem}"
     return None

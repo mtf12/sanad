@@ -13,7 +13,7 @@ cited articles. It says clearly when the answer is not in the library.
 المبالغ والمدد والنسب والتواريخ وأرقام المواد والقوانين بمطابقتها مع المواد المستشهد بها، ويصرّح بوضوح حين لا تكون
 الإجابة في المكتبة.
 **ما يقدمه سند ليس استشارة قانونية**، والنص الرسمي المنشور هو المرجع عند أي اختلاف.
-في امتحان من 130 سؤالاً على Gemini كانت النتيجة صحيحة في 119 سؤالاً (91.5%)، وقد حكم على الإجابات نموذج لغوي قارنها بنصوص المواد، ولم يراجعها محامٍ.
+في امتحان من 130 سؤالاً على Gemini كانت النتيجة صحيحة في 119 سؤالاً (91.5%)، وقد حكم على الإجابات نموذج لغوي قارنها بنصوص المواد، ولم يراجعها محامٍ. وبنموذج لغوي أقوى من نموذج الموقع، وعلى الأسئلة نفسها، كانت النتيجة 126 من 130 (96.9%).
 
 ## What is in it
 - A library of 812 laws in 16 categories from [uaelegislation.gov.ae](https://uaelegislation.gov.ae):
@@ -50,15 +50,18 @@ checked against the law texts, **not by a lawyer**.
 | What | Result | Limit of the number |
 |---|---|---|
 | **Written answers: right in the end** | **119 of 130 (91.5%)** | real Gemini answers, judged by a language model against the articles, not by a lawyer; 300 seconds allowed for each question, the website gives 60; 22 questions were asked twice (see below) |
+| **The same 130 questions with a stronger model** | **126 of 130 (96.9%)** | shows what the code can do with a strong model; **the website does not use this model**; judged the same way (see below) |
 | Written answers: shown answers that are correct | 100 of 102 | the same exam |
 | Written answers: a correct article cited | 100 of 110 | questions that have an answer in the library |
 | Guard: correct Gemini answers rejected | 6 of 106 (5.7%, target under 5%) | the same exam |
 | Search: a correct article in the first 5 | 84.5% (baseline 68.2%) | 110 questions that have an answer, so one question is 0.9% |
 | Search: mean reciprocal rank | 0.745 (baseline 0.597) | the same questions |
+| Library: law files found in the index | 810 of 810 (25,748 of 25,748 parts) | every file of the 16 categories |
+| Library: one question from every law file, its article in the first 10 | 785 of 810 (96.9%) | questions written by a language model from the article itself, so easier than real ones; without the last ordering step |
 | Search: average time | 3.5 seconds | warm models; much slower when the machine swaps |
 | Guard: correct law sentences rejected | 0 of 297 | sentences copied from the law, not model answers |
 | Guard: sentences given the wrong article, rejected | 297 of 297 | the same sentences |
-| Guard: prepared correct answers rejected | 2 of 38 (5.3%, target under 5%) | not Gemini answers |
+| Guard: prepared correct answers rejected | 1 of 38 (2.6%, target under 5%) | not Gemini answers |
 | Guard: right number on the wrong case, caught | 0 of 6 | the guard checks numbers, not meaning |
 | Follow-up questions understood | 28 of 30 with Gemini (21 of 30 without a model) | the rewritten question is checked by words |
 
@@ -71,6 +74,13 @@ right or wrong: 119 of 130. The other 108 answers are from the first run.
 The 11 wrong results: 7 times Sanad said the library has no answer although it has one, 2 shown answers were
 wrong or misleading, and 2 correct answers were held back by the guard. Some of the 130 questions were also used while the
 instructions were being improved, so new questions may do worse.
+
+**With a stronger model.** The same code, instructions and searches, with a stronger language model in place of Gemini for
+understanding and writing. It saw only what the code sends, not the expected answers, and had no time limit problem. The
+result was 126 of 130: 107 of the 110 shown answers were correct, and no question ended without an answer because of the
+guard. The 4 wrong ones: the red light fine (an old decision), reporting a beaten child (called a right, not a duty),
+clearing an old sentence (steps missing), and the conformity mark (not found). The guard had two fixes between the two
+exams, so the gain is not all from the model. The Gemini number above was measured before these fixes.
 
 **Not measured yet:** the team against one writer, and the real Gemini limits.
 The automatic tests use a fake model and never call Gemini.

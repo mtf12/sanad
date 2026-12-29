@@ -96,7 +96,7 @@ def make_article(text, number="29", law_number="33", law_year="2021", article_id
     law_name = f"مرسوم بقانون اتحادي رقم ({law_number}) لسنة {law_year} بشأن تنظيم علاقات العمل"
     return {"article_id": article_id, "law_name": law_name, "short_name": "تنظيم علاقات العمل", "number": law_number,
             "year": law_year, "article_number": number, "article_title": "الإجازة", "full_text": text,
-            "effective_date": "2022-02-02", "repealed_date": None, "annex_url": None,
+            "effective_date": "2022-02-02", "repealed_date": None, "annex_url": None, "legal_status": "unknown",
             "official_link": "https://uaelegislation.gov.ae/ar/legislations/1541", **values}
 
 
@@ -255,3 +255,103 @@ def test_guard_reads_a_list_in_one_line(sentence, accepted):
 ])
 def test_guard_reads_counts_of_things(sentence, text, accepted):
     assert (check_sentence(sentence, text) is None) == accepted
+
+
+# A time unit alone after a duration word means one; a number or a date around the unit does not.
+@pytest.mark.parametrize("sentence, text, accepted", [
+    ("The term is one year", "يعاقب بالحبس مدة لا تزيد على سنة", True),
+    ("The term is one month", "لمدة شهر", True),
+    ("The notice is one week", "لمدة أسبوع من تاريخ الإخطار", True),
+    ("The term is one year", "لا تقل مدته عن سنة", True),
+    ("The notice is one week", "خلال أسبوع من تاريخ الإخطار", False),
+    ("The term is one month", "أجر عن شهر", False),
+    ("The term is one year", "مدة لا تتجاوز عام واحد", True),
+    ("The term is one year", "مدة لا تزيد على (6) ستة أشهر", False),
+    ("The term is one year", "من أتم (18) ثمانية عشر سنة", False),
+    ("The term is one year", "على (18) سنة", False),
+    ("The term is one year", "خلال عام 2021", False),
+    ("The term is one year", "خلال سنة (2021)", False),
+    ("The term is one year", "القانون لسنة 2021", False),
+    ("The term is one year", "مدة سنة ونصف", False),
+    ("The term is one month", "خلال شهر رمضان", False),
+    ("The term is one day", "من يوم صدوره", False),
+    ("The term is one year", "يقدم التقرير بشكل عام", False),
+])
+def test_guard_reads_a_bare_time_unit(sentence, text, accepted):
+    assert (check_sentence(sentence, text) is None) == accepted
+
+
+# «These two» points back at things; other uses of «two» are still amounts.
+@pytest.mark.parametrize("sentence, accepted", [
+    ("A fine, or one of these two penalties", True),
+    ("Either of those two penalties applies", True),
+    ("The fine applies for two years", False),
+    ("Within these two years", False),
+    ("These two hundred dirhams", False),
+])
+def test_guard_skips_these_two(sentence, accepted):
+    assert (check_sentence(sentence, "بإحدى هاتين العقوبتين") is None) == accepted
+
+
+# A repealed article can be named with the law that repealed it, and only as repealed by it.
+@pytest.mark.parametrize("sentence, text, values, accepted", [
+    ("المادة 45 ملغاة بموجب القانون رقم (5) لسنة 2008م", "ألغيت بموجب القانون رقم (5) لسنة 2008م.",
+     {"legal_status": "repealed"}, True),
+    ("المادة 45 ملغاة وليست سارية بموجب القانون رقم (5) لسنة 2008م", "ألغيت بموجب القانون رقم (5) لسنة 2008م.",
+     {"legal_status": "repealed"}, True),
+    ("Article 45 was repealed by Law No. 5 of 2008", "نص",
+     {"repealed_by": "federal-law-5-2008", "repealed_date": "2008-01-01"}, True),
+    ("المادة 45 ملغاة بموجب القانون رقم (6) لسنة 2008", "ألغيت بموجب القانون رقم (5) لسنة 2008م.",
+     {"legal_status": "repealed"}, False),
+    ("المادة 45 من القانون رقم (5) لسنة 2008", "ألغيت بموجب القانون رقم (5) لسنة 2008م.",
+     {"legal_status": "repealed"}, False),
+    ("المادة 45 ملغاة بموجب القانون رقم (5) لسنة 2008", "وفق القانون رقم (5) لسنة 2008.", {}, False),
+    ("Article 45 of law 5 of 2008", "وفق القانون رقم (5) لسنة 2008.", {}, False),
+])
+def test_guard_reads_a_repealed_article(sentence, text, values, accepted):
+    article = make_article(text, number="45", law_number="3", law_year="2003", **values)
+    assert (check_sentence(sentence, text, [article]) is None) == accepted
+
+
+# A number with a time unit needs an article that does not give it only with another unit.
+@pytest.mark.parametrize("sentence, text, accepted", [
+    ("الحبس مدة شهر واحد", "الحبس مدة لا تزيد على سنة", False),
+    ("The term is one month", "الحبس مدة لا تزيد على سنة", False),
+    ("المدة مدة لا تزيد على شهر", "الحبس مدة لا تزيد على سنة", False),
+    ("المدة 6 سنوات", "مدة لا تزيد على (6) أشهر", False),
+    ("المدة (6) ستة أعوام", "مدة لا تزيد على (6) ستة أشهر", False),
+    ("The term is 6 years", "مدة لا تزيد على ستة أشهر", False),
+    ("المدة 6 أشهر", "مدة لا تزيد على (6) سنوات", False),
+    ("المدة سنتان", "خلال شهرين", False),
+    ("المهلة 30 ساعة", "(30) ثلاثين يوماً", False),
+    ("The notice is (30) thirty weeks", "(30) ثلاثين يوماً", False),
+    ("خلال يومين", "خلال أسبوعين", False),
+    ("المدة شهر واحد", "الحبس مدة سنة واحدة", False),
+    ("The term is one year", "الحبس مدة لا تزيد على سنة", True),
+    ("المدة عام واحد", "الحبس مدة لا تزيد على سنة", True),
+    ("المدة 6 أشهر", "مدة لا تزيد على (6) ستة أشهر", True),
+    ("The term is six months", "مدة لا تزيد على (6) أشهر", True),
+    ("المدة (5) خمسة أعوام", "مدة خمس سنوات", True),
+    ("The notice is (30) thirty days", "(30) ثلاثين يوماً", True),
+    ("The notice is thirty (30) days", "ثلاثين يوماً", True),
+    ("المدة شهران", "خلال شهرين", True),
+    ("المدة عامان", "مدة (2) سنتين", True),
+    ("خلال أسبوعين", "خلال (2) أسبوعين", True),
+    ("المهلة 24 ساعة", "خلال أربع وعشرين ساعة", True),
+    ("المدة 25 يوماً", "خمسة وعشرين يوماً", True),
+    ("المدة شهر واحد", "الحبس مدة سنة أو الغرامة، ويخطر خلال شهر", True),
+])
+def test_guard_compares_time_units(sentence, text, accepted):
+    assert (check_sentence(sentence, text) is None) == accepted
+
+
+# A number the article writes without a readable unit is still checked as a number only.
+@pytest.mark.parametrize("sentence, text", [
+    ("المدة 30 يوماً", "من 30 إلى 90 يوماً"),
+    ("المدة 6 أشهر", "المدة بالأشهر | 6"),
+    ("المدة 3 سنوات", "مدة لا تقل عن ثلاثة ولا تزيد على (5) خمس سنوات"),
+    ("من بلغ 18 سنة", "من أتم الثامنة عشرة (18) من عمره"),
+    ("المدة 6 أشهر", "(6)\nسنوات الخبرة\n6"),
+])
+def test_guard_keeps_the_number_check_without_a_unit(sentence, text):
+    assert check_sentence(sentence, text) is None
