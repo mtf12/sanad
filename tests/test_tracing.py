@@ -115,6 +115,13 @@ def test_one_trace_per_question(langfuse):
     assert "ثلاثين يومًا عن كل سنة" not in dump(trace)
 
 
+# Thinking tokens are sent under a name that has a price, or the cost would leave them out.
+def test_thinking_tokens_have_a_price():
+    span = FakeSpan("WrittenAnswer")
+    tracing.record_usage(span, {"input_tokens": 10, "output_tokens": 4, "thought_tokens": 7})
+    assert span.fields["usage_details"] == {"input": 10, "output": 4, "output_reasoning": 7}
+
+
 # Personal data of the question, the history and the answer never reaches the trace.
 def test_only_masked_text_is_sent(langfuse):
     question = f"وماذا عن هويتي {EMIRATES_ID} ورقمي {PHONE}؟"

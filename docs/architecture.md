@@ -356,7 +356,9 @@ makes no new model calls.
 asked after another question: 30 in all.
 
 **Monitoring:** Langfuse, after personal data is masked: time and usage of every step, articles found, route, and the
-reason of every rejection. If Langfuse is down, the answer still works.
+reason of every rejection. The search is one step, without a separate time for each of its parts. Langfuse works out the
+cost from the tokens at paid prices, thinking tokens included. The key of the server may send traces but not read them,
+so they are read on the website of Langfuse. If Langfuse is down, the answer still works.
 
 **Numbers are written as they came out.** Questions and labels are never changed to raise a number.
 

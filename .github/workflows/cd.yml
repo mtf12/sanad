@@ -26,7 +26,7 @@ jobs:
           mkdir -p data/processed/laws data/index models/bge-m3 models/bge-reranker-v2-m3
           echo '[]' > data/processed/stopped_laws.json
           touch data/index/.lock && chmod a+w data/index/.lock
-          printf 'POSTGRES_PASSWORD=onlyfortheworkflow\nMODELS_DIR=./models\n' > .env
+          printf 'POSTGRES_PASSWORD=onlyfortheworkflow\nMODELS_DIR=./models\nWEBSITE_KEY=onlyfortheworkflow\n' > .env
 
       - name: Start the server, PostgreSQL and Caddy
         run: docker compose up -d --build --wait --wait-timeout 300
@@ -36,6 +36,11 @@ jobs:
           for address in health laws en library chat; do
             curl --fail --silent --show-error --insecure --output /dev/null --write-out "%{http_code} /$address\n" "https://localhost/$address"
           done
+
+      # A setting that compose does not pass stays empty inside the container without any error.
+      - name: Check that WEBSITE_KEY reaches the server
+        run: |
+          docker compose exec -T app python -c "from config.settings import get_settings; assert get_settings().website_key.get_secret_value() == 'onlyfortheworkflow'"
 
       - name: Show the logs
         if: always()

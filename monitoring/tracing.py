@@ -86,9 +86,10 @@ def trace_step(name: str, kind: str = "span", **fields):
     return observe_under(CURRENT_SPAN.get(), name, kind, fields)
 
 
-# Save the token numbers the response gave.
+# Save the token numbers the response gave, under the names Langfuse has prices for.
 def record_usage(span, response: dict) -> None:
-    tokens = {name: response[f"{name}_tokens"] for name in ("input", "output", "thought")}
+    tokens = {"input": response["input_tokens"], "output": response["output_tokens"],
+              "output_reasoning": response["thought_tokens"]}
     update_span(span, usage_details={name: count for name, count in tokens.items() if count})
 
 
