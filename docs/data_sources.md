@@ -45,8 +45,11 @@ or the amounts; they are listed, with the missing articles and other known gaps,
   official documents, in any language, such as the texts of laws, regulations and decisions.
 - The same article says that **collections** of such documents are protected when their collection or arrangement,
   or any effort in them, is original.
-- The [terms and conditions of the site](https://uaelegislation.gov.ae/en/legal/terms-and-conditions) refused
-  automated reading (HTTP 403) on 26 December 2026. This was not bypassed, so **the terms were not read**.
+- The [terms and conditions of the site](https://uaelegislation.gov.ae/en/legal/terms-and-conditions) were read on
+  28 and 29 December 2026:
+  - no clause about copying the texts or about automated reading of them;
+  - links to the site are allowed, showing it inside frames is not;
+  - the site must not be overloaded, and no false statement may be made in the name of the General Secretariat;
+  - the footer says "all rights reserved".
 
-**Before publishing:** the owner must open the terms page in a browser, read what it says about copying, automated
-collection, reuse and attribution, and ask the site's owner if anything is unclear.
+This is a reading, not legal advice. Terms change: read them again before a new use of the texts.

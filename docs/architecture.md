@@ -24,8 +24,8 @@ When a method or a number does not work in practice, it is replaced here with th
 | H | Answer writing (generation) | 4 | done |
 | I | Output guard | 4 | done |
 | J | Server, website and database | 2 (law pages), 5 (chat) | done, website design approved |
-| K | Evaluation and monitoring | 3 onwards | search and guard evaluation done; monitoring built, not tried on the real Langfuse; answer evaluation waits for the key |
-| L | Deployment | 7 | files ready, never built or run with Docker, not published |
+| K | Evaluation and monitoring | 3 onwards | search and guard evaluation done; monitoring works on Langfuse; the 130 questions were answered by Gemini and judged (see `eval/ANSWER_RESULTS.md`) |
+| L | Deployment | 7 | published: pages on Vercel, answers from a laptop behind a tunnel; the containers ran on GitHub without models or laws |
 
 ### Path of one question
 
@@ -152,6 +152,11 @@ repeating finished work.
 
 **Repealed articles** (repealed by their own text, or `repealed_by` with a date that has passed) stay out of the normal
 search. They appear only in direct lookup or when the question is about the past, always marked as repealed.
+
+**Light second search:** F also gives one short phrase naming the act or duty in the words of a law. When no article was
+asked by number and the best reranker score is under 0.6, this phrase is searched by meaning and words, without the
+reranker (which pushes these articles down against the long question), and the new ones of its best 5 are added after
+the first 5, which do not change. The research of the team does not use it.
 
 **Questions that do not say who is asking:** one extra rule is measured alone in step 3: at most 3 of the 5 articles from
 the same law. The questions file marks by hand who is mentioned, because F is built later. The rule stays only if the
@@ -373,8 +378,8 @@ reason of every rejection. If Langfuse is down, the answer still works.
 ## L. Deployment
 
 - **Docker:** the image is built on GitHub, not on the laptop. Models, index and law data stay outside the image.
-- **CI/CD:** tests on every push; the deployment files are ready and tested as far as possible on the laptop. Publishing waits
-  for the decision of the owner, with a comparison of free hosts.
+- **CI/CD:** tests on every push; the containers ran on GitHub without models or laws. The pages are published on
+  Vercel from the branch `production`, and the answers come from a laptop. Free hosts are compared in [hosting.md](hosting.md).
 - **Place:** open. Measured on the development laptop, whole process: CPU at full precision, peak memory footprint 3.2 GB
   and peak resident memory 4.5 GB; laptop GPU at half precision (fp16), footprint 7.5 - 7.6 GB and resident 2.5 - 2.6 GB.
   Plan for at least 6 GB for the server ([hosting.md](hosting.md)). If no free host
@@ -403,5 +408,5 @@ An Arabic BERT classifier, an MCP server, a model trained from scratch.
 | At most 3 of the 5 articles from one law | step 3, from the numbers: removed, same results |
 | Which old messages go with a question | step 4, only if the follow-up test fails |
 | Real free limits of Gemini, and the daily limit for everyone | start of step 4 |
-| Langfuse cloud or local | step 7: cloud, EU region (self-hosting needs 4 cores and 16 GiB) |
-| Hosting place for the server, the models and PostgreSQL | the owner, after the comparison written in step 7 (`docs/hosting.md`): still open |
+| Langfuse cloud or local | step 7: cloud, in use since 28 December 2026 in the US region (self-hosting needs 4 cores and 16 GiB) |
+| Hosting place for the server, the models and PostgreSQL | the owner: the laptop, with the website on Vercel (`docs/hosting.md`) |

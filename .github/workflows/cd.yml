@@ -1,4 +1,4 @@
-# Build the server image on GitHub, by hand only; push it to the GitHub registry only when the box is ticked.
+# Start all the containers on GitHub and build the server image, by hand only; push the image only when the box is ticked.
 name: Sanad CD
 
 on:
@@ -19,6 +19,31 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      # The runner has no models and no law data, so the server starts with empty folders and /ask stays off.
+      - name: Prepare empty data folders
+        run: |
+          mkdir -p data/processed/laws data/index models/bge-m3 models/bge-reranker-v2-m3
+          echo '[]' > data/processed/stopped_laws.json
+          touch data/index/.lock && chmod a+w data/index/.lock
+          printf 'POSTGRES_PASSWORD=onlyfortheworkflow\nMODELS_DIR=./models\n' > .env
+
+      - name: Start the server, PostgreSQL and Caddy
+        run: docker compose up -d --build --wait --wait-timeout 300
+
+      - name: Open the site through Caddy
+        run: |
+          for address in health laws en library chat; do
+            curl --fail --silent --show-error --insecure --output /dev/null --write-out "%{http_code} /$address\n" "https://localhost/$address"
+          done
+
+      - name: Show the logs
+        if: always()
+        run: docker compose logs --tail 60
+
+      - name: Stop the containers
+        if: always()
+        run: docker compose down --volumes
 
       - name: Set up QEMU for arm64
         uses: docker/setup-qemu-action@v3

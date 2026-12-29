@@ -59,13 +59,15 @@ def build_understanding(answer: Understanding, question: str) -> dict:
              "law_name": answer.law_name.strip() or None,
              "regulation_only": bool(REGULATION_PATTERN.search(normalize_text(rewritten)))}
     return {"route": answer.question_type, "language": answer.language, "about_past": answer.about_past,
-            "audience": answer.audience.strip() or NOT_MENTIONED, "rewritten_question": rewritten, "asked": asked}
+            "audience": answer.audience.strip() or NOT_MENTIONED, "rewritten_question": rewritten, "asked": asked,
+            "search_phrase": answer.search_phrase.strip()}
 
 
 # Go on with the original question on the simple route.
 def build_fallback(question: str) -> dict:
     return {"route": "simple", "language": detect_language(question), "about_past": False,
-            "audience": NOT_MENTIONED, "rewritten_question": question, "asked": parse_question(question)}
+            "audience": NOT_MENTIONED, "rewritten_question": question, "asked": parse_question(question),
+            "search_phrase": ""}
 
 
 # Understand a masked question; earlier messages go only with a follow-up sign or an incomplete question.

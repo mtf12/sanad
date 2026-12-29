@@ -4,6 +4,8 @@ body{margin:0}
 .sanad .dark{color-scheme:dark;--bg:#0E1817;--ink:#EDF1EC;--mute:#A3B0AC;--soft:#1B2927;--line:#2C3B38;--say:#24514D;--mark:#4C4279;--onmark:#F6F2FF;--field:#54272A;--sheet:#172321;--pill:#1B2927;--shade:0 10px 34px rgba(0,0,0,.35)}
 .sanad .app{height:100vh;height:100dvh;box-sizing:border-box;display:flex;background:var(--bg);color:var(--ink);line-height:1.8;font-size:17px;overflow:hidden;position:relative}
 .sanad .app main{flex:1 1 0;min-width:0;display:flex;flex-direction:column}
+/* Beside the law, the chat stays wide enough for its top bar. */
+@media(min-width:981px){.sanad .app main{min-width:min-content}}
 .sanad .bartop{flex:none;padding:20px clamp(14px,2vw,28px) 12px;position:relative;z-index:5}
 .sanad .app .nav{color:var(--ink)}
 .sanad .app .pill{background:var(--pill);box-shadow:var(--shade)}

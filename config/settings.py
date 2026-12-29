@@ -77,6 +77,8 @@ class Settings(BaseSettings):
     search_candidates: int = 30  # chunks, before grouping into articles
     rrf_k: int = 60  # merges the two result lists
     rerank_top_n: int = 10  # articles of each list, 0 turns ranking off
+    second_search_below: float = 0.6  # a lower best reranker score starts the second search
+    second_search_articles: int = 5  # taken from the second search, without the reranker
 
     # Gemini
     llm_model: str = "gemini-3.5-flash-lite"

@@ -169,7 +169,7 @@ def serve(app):
 # A library whose search takes a while.
 class SlowLibrary(FakeLibrary):
     # Wait, then give the article.
-    def search(self, question, include_repealed):
+    def search(self, question, include_repealed, rerank=True):
         time.sleep(0.8)
         return [make_article()]
 

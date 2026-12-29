@@ -121,6 +121,8 @@ def test_measures():
     verdicts = {("a", "shown"): "correct", ("d", 1): "correct", ("d", 2): "wrong"}
     measures = run_answer_eval.measure_answers(records, verdicts, 5, Settings(_env_file=None))
     assert measures["Questions answered"] == "4 of 5"
+    assert measures["Right in the end (by hand)"] == "2 of 4 (50.0%)"
+    assert measures["Shown answers that are correct (by hand)"] == "1 of 1 (100.0%)"
     assert measures["Right article cited"] == "1 of 3"
     assert measures["\"Not in the library\" said when it should be"] == "1 of 1"
     assert measures["\"Not in the library\" said wrongly"] == "1 of 3"
@@ -131,6 +133,15 @@ def test_measures():
     assert (measures["Average seconds"], measures["Longest seconds"], measures["Over 60 seconds"]) == \
         ("19.0", "70.0", "1")
     assert measures["Model calls"] == "2 (1 to the spare model)"
+
+
+# With a shown verdict missing, both rows about right answers say how many are left.
+def test_measures_with_missing_verdict():
+    records = [make_record("a", "answered", ["x"], cited=["x"]), make_record("b", "answered", ["x"], cited=["x"]),
+               make_record("c", "not_found", [])]
+    measures = run_answer_eval.measure_answers(records, {("a", "shown"): "correct"}, 3, Settings(_env_file=None))
+    assert measures["Right in the end (by hand)"] == "not reviewed: 1 of 2 left"
+    assert measures["Shown answers that are correct (by hand)"] == "not reviewed: 1 of 2 left"
 
 
 # The share of correct answers rejected needs every verdict and counts correct answers only.

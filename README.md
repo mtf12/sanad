@@ -13,7 +13,7 @@ cited articles. It says clearly when the answer is not in the library.
 المبالغ والمدد والنسب والتواريخ وأرقام المواد والقوانين بمطابقتها مع المواد المستشهد بها، ويصرّح بوضوح حين لا تكون
 الإجابة في المكتبة.
 **ما يقدمه سند ليس استشارة قانونية**، والنص الرسمي المنشور هو المرجع عند أي اختلاف.
-لم تُقَس جودة الإجابات المكتوبة بعد، ولم يراجعها محامٍ.
+في امتحان من 130 سؤالاً على Gemini كانت النتيجة صحيحة في 116 سؤالاً (89.2%)، وقد حكم على الإجابات نموذج لغوي قارنها بنصوص المواد، ولم يراجعها محامٍ.
 
 ## What is in it
 - A library of 812 laws in 16 categories from [uaelegislation.gov.ae](https://uaelegislation.gov.ae):
@@ -35,7 +35,8 @@ question
        greeting / out of scope -> fixed reply
        simple question         -> search -> one writer
        comparison or report    -> researcher -> analyst -> writer -> reviewer
-  -> search             meaning + words, merged, the first 10 of the merge and of the meaning search reranked, direct lookup by article number
+  -> search             meaning + words, merged, the first 10 of the merge and of the meaning search reranked, direct lookup by article number;
+                          a light second search when the best score is low
   -> output guard       plain code checks citations and numbers before anything is shown
   -> answer word by word, then the text of the article
 ```
@@ -48,6 +49,10 @@ checked against the law texts, **not by a lawyer**.
 
 | What | Result | Limit of the number |
 |---|---|---|
+| **Written answers: right in the end** | **116 of 130 (89.2%)** | real Gemini answers, judged by a language model against the articles, not by a lawyer; 300 seconds allowed for each question, the website gives 60 |
+| Written answers: shown answers that are correct | 97 of 101 | the same exam |
+| Written answers: a correct article cited | 99 of 110 | questions that have an answer in the library |
+| Guard: correct Gemini answers rejected | 4 of 101 (4.0%, target under 5%) | the same exam |
 | Search: a correct article in the first 5 | 84.5% (baseline 68.2%) | 110 questions that have an answer, so one question is 0.9% |
 | Search: mean reciprocal rank | 0.745 (baseline 0.597) | the same questions |
 | Search: average time | 3.5 seconds | warm models; much slower when the machine swaps |
@@ -55,11 +60,15 @@ checked against the law texts, **not by a lawyer**.
 | Guard: sentences given the wrong article, rejected | 297 of 297 | the same sentences |
 | Guard: prepared correct answers rejected | 2 of 38 (5.3%, target under 5%) | not Gemini answers |
 | Guard: right number on the wrong case, caught | 0 of 6 | the guard checks numbers, not meaning |
-| Follow-up detection without a model | 21 of 30 | the model has the last word and was not measured |
+| Follow-up questions understood | 28 of 30 with Gemini (21 of 30 without a model) | the rewritten question is checked by words |
 
 Details: [eval/RESULTS.md](eval/RESULTS.md) and [eval/ANSWER_RESULTS.md](eval/ANSWER_RESULTS.md).
 
-**Not measured yet:** the quality of written answers, the team against one writer, and the real Gemini limits.
+The 14 wrong results of the exam: 9 times Sanad said the library has no answer although it has one, 4 shown answers were
+wrong or misleading, and 1 answer was held back by the guard. Some of the 130 questions were also used while the
+instructions were being improved, so new questions may do worse.
+
+**Not measured yet:** the team against one writer, and the real Gemini limits.
 The automatic tests use a fake model and never call Gemini.
 More in [docs/limitations.md](docs/limitations.md) (Arabic).
 
@@ -86,8 +95,8 @@ uvicorn api.main:create_app --factory --no-proxy-headers --no-access-log   # htt
 - One question in the terminal: `python -m agent.answer "your question"`. Search only: `python -m retrieval.search "..."`.
 
 ## Run with Docker
-**Not tested:** Docker is not installed on the development machine, so the image was never built and the compose
-file was never run. Choosing a server is in [docs/hosting.md](docs/hosting.md).
+**Tested on GitHub only** (28 December 2026), without the models and the laws: the server, PostgreSQL and Caddy started
+and five pages opened. No question was answered inside a container. Choosing a server is in [docs/hosting.md](docs/hosting.md).
 
 `docker compose` starts the server, PostgreSQL and Caddy (automatic HTTPS). The image holds no models, index or
 law data; they are mounted from the server's disk:
@@ -110,8 +119,8 @@ With `SITE_ADDRESS` empty the site is at `https://localhost` with a certificate 
 
 The image uses full precision for the models, because half precision was much slower on a CPU.
 
-`.github/workflows/cd.yml` builds the image on GitHub for amd64 and arm64. It runs only by hand
-(Actions, "Sanad CD"), and pushes to `ghcr.io` only when the box is ticked. It was never run.
+`.github/workflows/cd.yml` starts all the containers on GitHub, then builds the image for amd64 and arm64. It runs only
+by hand (Actions, "Sanad CD"), and pushes to `ghcr.io` only when the box is ticked. It ran once with success, without a push.
 
 ## Website on Vercel
 Vercel serves the pages and the law texts, even when the server is off. Only the chat reaches the server:
@@ -150,7 +159,8 @@ so any other setting must be added there too.
 | `EMBEDDING_HALF_PRECISION` | true | half precision (fp16), like the saved index: one short question is fast on a CPU too, and it takes half the memory |
 | `RERANKER_HALF_PRECISION` | false | half precision (fp16): set true only with `mps`, it was much slower on a CPU |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | empty | both set: monitoring on |
-| `LANGFUSE_BASE_URL` | `https://cloud.langfuse.com` | the EU cloud |
+| `LANGFUSE_BASE_URL` | `https://cloud.langfuse.com` | the EU cloud; the live site uses the US one |
+| `SECOND_SEARCH_BELOW` | 0.6 | a lower best reranker score starts the second search; 0 turns it off |
 | `USE_REPORT_TEAM` | true | false: big requests go to one writer |
 
 ## Tests
@@ -159,7 +169,7 @@ python -m pytest
 ```
 Tests that need law data, the index or PostgreSQL skip themselves. No test needs a key or the network.
 `TEST_DATABASE_URL=postgresql://... python -m pytest tests/test_ask.py` runs the database tests on a real,
-empty PostgreSQL (never done so far).
+empty PostgreSQL.
 
 ## Evaluation
 ```bash

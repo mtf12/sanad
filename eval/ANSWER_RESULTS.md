@@ -1,10 +1,36 @@
 # Answer results
 
-Run name: `first`. Made by `python -m eval.run_answer_eval`.
+Run name: `final`. Made by `python -m eval.run_answer_eval`.
 
 ## Answers
 
-Waiting for the key: no answer has been saved.
+Setup: `{"understand_prompt": "understand-3", "write_prompt": "write-4", "models": ["gemini-3.5-flash-lite", "gemini-3.8-flash"], "search": {"meaning": true, "words": true, "search_candidates": 30, "rrf_k": 60, "rerank_top_n": 10, "reranker_fp16": false, "reranker_max_length": 640, "direct_lookup": true}, "second_search": {"below": 0.6, "articles": 5}}`
+
+The answers were judged by a language model that read each one against the text of the articles, not by a lawyer. The run `final` had 300 seconds for each question because the laptop is slow; the website gives 60.
+
+| Measure | Value |
+|---|---|
+| Questions answered | 130 of 130 |
+| Right in the end (by hand) | 116 of 130 (89.2%) |
+| Shown answers that are correct (by hand) | 97 of 101 (96.0%) |
+| Right article cited | 99 of 110 |
+| "Not in the library" said when it should be | 19 of 20 |
+| "Not in the library" said wrongly | 9 of 110 |
+| Written answers rejected by the guard | 4 of 105 |
+| Correct answers rejected (by hand, target under 5%) | 4 of 101 (4.0%) |
+| Right number on the wrong case that passed (by hand) | 1 of 101 (1.0%) |
+| Fallbacks | 1 {'rejected': 1} |
+| Average seconds | 20.6 |
+| Longest seconds | 92.0 |
+| Over 60 seconds | 2 |
+| Model calls | 278 (26 to the spare model) |
+
+### Rejected answers
+
+- q34 attempt 1 (correct): Sentence 1 names article 45 that it does not cite from that law. Answer: المادة 45 ملغاة وليست سارية المفعول بموجب القانون رقم (5) لسنة 2008م.
+- q34 attempt 2 (correct): Sentence 1 names article 45 that it does not cite from that law. Answer: المادة 45 ملغاة بموجب القانون رقم (5) لسنة 2008م.
+- q73 attempt 1 (correct): Sentence 1 states 20, which is not in the articles it cites. Answer: Civil marriage requires that both parties are at least (21) one and twenty Gregorian years old, possess legal capacity, the marriage is between a male and a female, and both expressly consent to it. Additional conditions include that the marriage is not between prohibited relatives up to the third degree, not between an adopted child and foster parents or their natural children, and signing the disclosure form. Procedures require submitting the application along with identity, residency, and age documents to the documentation judge, and the judge ratifies the contract after verifying conditions and holding a hearing for the spouses' consent.
+- q121 attempt 1 (correct): Sentence 1 names article 3 that it does not cite from that law. Answer: المادة (3) ملغاة بموجب المرسوم بقانون اتحادي رقم (2) لسنة 2025.
 
 ## Big requests: the team against one writer
 
@@ -32,7 +58,9 @@ Sign rule without a model: 21 of 30 right. Follow-ups missed: 0 of 15. New quest
 - f26: طيب لو جاري بيضرب ابنه، لازم أبلغ؟
 - f29: And who has to report a communicable disease?
 
-Understood by the model, way `signs`: waiting for the key.
+Understood by the model, way `signs`: 2 of 30 wrong (checked by words).
+- f04: طب ولو استقلت؟ -> ما هي أحكام الاستقالة واستحقاقات العامل في القطاع الخاص عند تقديم استقالته؟
+- f13: And for keeping a tiger at home? -> ما هي العقوبة المقررة لحيازة أو اقتناء حيوان خططر كالنمور في المنازل؟
 Understood by the model, way `last-two`: measured only when the model, with way `signs`, misunderstands more than 1 of 10.
 
 ## Output guard without a model

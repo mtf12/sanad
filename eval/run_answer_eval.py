@@ -32,6 +32,10 @@ BIG_REQUESTS_PATH = BASE_DIR / "eval" / "datasets" / "big_requests.jsonl"
 # Hand written verdicts: run, id, attempt ("shown" or a rejected one's number) and verdict.
 LABELS_PATH = BASE_DIR / "eval" / "datasets" / "answer_labels.jsonl"
 REPORT_PATH = BASE_DIR / "eval" / "ANSWER_RESULTS.md"  # committed report
+# Printed under the setup line of the answers part.
+JUDGE_NOTE = ("The answers were judged by a language model that read each one against the text of the articles, not by "
+              "a lawyer. The run `final` had 300 seconds for each question because the laptop is slow; the website "
+              "gives 60.")
 
 FOLLOW_UP_LIMIT = 0.1  # a higher share of wrong follow-ups measures the other way too
 MAX_FAILURES_IN_A_ROW = 3  # then the model service is down
@@ -63,7 +67,8 @@ def record_calls(client, calls: list[dict]) -> SimpleNamespace:
 # Describe what produced the answers, so saved answers of another setup are not mixed in.
 def describe_answer_setup(settings: Settings) -> dict:
     return {"understand_prompt": UNDERSTAND_PROMPT_VERSION, "write_prompt": WRITE_PROMPT_VERSION,
-            "models": [settings.llm_model, settings.llm_spare_model], "search": describe_setup(settings)}
+            "models": [settings.llm_model, settings.llm_spare_model], "search": describe_setup(settings),
+            "second_search": {"below": settings.second_search_below, "articles": settings.second_search_articles}}
 
 
 # Give the items that have no saved line yet.
@@ -263,6 +268,14 @@ def describe_correct_rejected(rejected: list[str | None], shown: list[str | None
     return describe_review(correct, "rejected")
 
 
+# Count the questions where the visitor got the right result, once every shown verdict is written.
+def describe_right_in_the_end(shown: list[str | None], said_rightly: int, record_count: int) -> str:
+    if None in shown:
+        return describe_review(shown, "correct")
+    right = shown.count("correct") + said_rightly
+    return f"{right} of {record_count} ({right / record_count:.1%})"
+
+
 # Calculate every measure of the saved answers.
 def measure_answers(records: list[dict], verdicts: dict, question_count: int, settings: Settings) -> dict:
     results = [record["result"] for record in records]
@@ -278,6 +291,8 @@ def measure_answers(records: list[dict], verdicts: dict, question_count: int, se
     spare_calls = sum(call["model"] == settings.llm_spare_model for record in records for call in record["calls"])
     return {
         "Questions answered": f"{len(records)} of {question_count}",
+        "Right in the end (by hand)": describe_right_in_the_end(shown, said_rightly, len(records)),
+        "Shown answers that are correct (by hand)": describe_review(shown, "correct"),
         "Right article cited": f"{sum(map(cites_expected, answerable))} of {len(answerable)}",
         "\"Not in the library\" said when it should be": f"{said_rightly} of {len(unanswerable)}",
         "\"Not in the library\" said wrongly": f"{said_wrongly} of {len(answerable)}",
@@ -303,7 +318,8 @@ def report_answers(name: str, settings: Settings) -> list[str]:
     verdicts = {(label["id"], label["attempt"]): label["verdict"] for label in read_lines(LABELS_PATH)
                 if label["run"] == name}
     measures = measure_answers(records, verdicts, len(read_lines(QUESTIONS_PATH)), settings)
-    lines += [f"Setup: `{json.dumps(saved[0]['setup'], ensure_ascii=False)}`", "", "| Measure | Value |", "|---|---|"]
+    lines += [f"Setup: `{json.dumps(saved[0]['setup'], ensure_ascii=False)}`", "", JUDGE_NOTE, "",
+              "| Measure | Value |", "|---|---|"]
     lines += [f"| {measure} | {value} |" for measure, value in measures.items()]
     return lines + ["", "### Rejected answers", "", *(list_rejections(records, verdicts) or ["None."]), ""]
 

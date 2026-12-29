@@ -54,7 +54,7 @@ The decision belongs to the owner of the project.
 - **For a demo:** the laptop with ngrok. No server, no upload of models or data.
 
 ## Before publishing, on any host
-1. Read the [terms of the official site](https://uaelegislation.gov.ae/en/legal/terms-and-conditions) in a browser ([data_sources.md](data_sources.md)).
+1. Read the [terms of the official site](https://uaelegislation.gov.ae/en/legal/terms-and-conditions) again; what they said in December 2026 is in [data_sources.md](data_sources.md).
 2. Get a Gemini key, run the answer evaluation and read its numbers.
 3. Meet the conditions of Gemini (read on 26 December 2026 on the
    [Gemini API terms](https://ai.google.dev/gemini-api/terms)).

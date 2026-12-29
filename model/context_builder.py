@@ -1,5 +1,6 @@
 # Give the writer the full text of every found article, or its best found parts when it is very long.
 
+import re
 from datetime import date
 from tokenizers import Tokenizer
 from ingestion.cleaner_chunker import count_tokens
@@ -8,7 +9,12 @@ from retrieval.vector_store import is_repealed, load_chunks_by_id
 
 # The article fields the writer reads as they are saved.
 WRITER_FIELDS = ["article_id", "law_name", "article_number", "article_title", "effective_date", "repealed_date",
-                 "has_image_annex", "annex_url", "missing_articles"]
+                 "has_image_annex", "annex_url", "missing_articles", "body_names"]
+
+# First words of the bodies that a law shortens, and a line of its first article that gives a full name.
+BODY_WORDS = "الوزارة|الوزير|الهيئة|السلطة|الجهة|المكتب|المجلس|اللجنة|المركز|المؤسسة|الصندوق|المصرف"
+BODY_NAME_PATTERN = re.compile(rf"^[\d.\s-]*((?:{BODY_WORDS})[^:\n]{{0,25}}?)\s*:\s*(\S[^\n]{{2,78}}?)"
+                               r"(?:[\s،]+المنشأة?\s[^\n]*)?\s*\.?\s*$", re.M)
 
 
 # Join the original texts of chunks.
@@ -35,7 +41,25 @@ def pick_article_text(chunks: list[dict], found_chunk_ids: list[str], tokenizer:
     return join_chunk_texts(pick_chunks(chunks, found_chunk_ids))
 
 
-# Add to every search result its article fields, the whole text and the text the writer reads.
+# Read the full names, without digits, of the bodies a law shortens such as «الهيئة», from its first article.
+def read_body_names(first_article_text: str) -> dict[str, str]:
+    return {short: full for short, full in BODY_NAME_PATTERN.findall(first_article_text) if not re.search(r"\d", full)}
+
+
+# Keep the names an article uses, also with attached letters as in «للهيئة».
+def find_used_names(article_text: str, body_names: dict[str, str]) -> dict[str, str]:
+    return {short: full for short, full in body_names.items()
+            if re.search(rf"(?<!\w)(?:[وفبك]?ال|و?لل){re.escape(short[2:])}(?!\w)", article_text)}
+
+
+# Give the full names of the bodies an article shortens, read from the first article of its law.
+def load_body_names(article_text: str, doc_id: str, client, collection_name: str, catalogue: dict) -> dict[str, str]:
+    first_chunk_ids = catalogue["articles"].get(f"{doc_id}-art-1", [])
+    first_text = join_chunk_texts(load_chunks_by_id(client, collection_name, first_chunk_ids))
+    return find_used_names(article_text, read_body_names(first_text))
+
+
+# Add to every search result its article fields, the whole text, the text the writer reads and the full names in it.
 def add_article_texts(results: list[dict], client, collection_name: str, tokenizer: Tokenizer,
                       largest_tokens: int) -> list[dict]:
     catalogue = load_catalogue(client, collection_name)
@@ -43,7 +67,9 @@ def add_article_texts(results: list[dict], client, collection_name: str, tokeniz
     for result in results:
         chunks = load_chunks_by_id(client, collection_name, catalogue["articles"][result["article_id"]])
         article_text = pick_article_text(chunks, result["found_chunk_ids"], tokenizer, largest_tokens)
-        with_texts.append({**chunks[0], **result, "article_text": article_text, "full_text": join_chunk_texts(chunks)})
+        body_names = load_body_names(article_text, chunks[0]["doc_id"], client, collection_name, catalogue)
+        with_texts.append({**chunks[0], **result, "article_text": article_text, "full_text": join_chunk_texts(chunks),
+                           "body_names": body_names})
     return with_texts
 
 

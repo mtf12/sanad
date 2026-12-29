@@ -11,7 +11,7 @@ from agent.answer import FIXED_TEXTS, answer_question, print_answer
 from agent.understand import has_follow_up_sign
 from config.settings import Settings
 from model.citations import find_clause_line
-from model.context_builder import format_articles
+from model.context_builder import find_used_names, format_articles, read_body_names
 from retrieval.direct_lookup import look_up_by_values
 from tests.test_llm import REQUEST, FakeClient, status_error
 from tests.test_retrieval import COLLECTION, fill_collection, make_law_library
@@ -27,14 +27,14 @@ def make_article(text=ARTICLE_TEXT, article_id=ARTICLE_ID, **fields):
             "article_title": "الإجازة", "article_text": text, "full_text": text, "effective_date": "2022-02-02",
             "repealed_date": None, "has_image_annex": False, "annex_url": None, "missing_articles": [],
             "official_link": "https://uaelegislation.gov.ae/ar/legislations/1541", "legal_status": "unknown",
-            "category": "الإقامة والعمل والمهن", **fields}
+            "category": "الإقامة والعمل والمهن", "body_names": {}, "score": 0.9, **fields}
 
 
 # Write the answer of the understanding call.
 def understood(**values):
     data = {"question_type": "simple", "language": "ar", "law_name": "", "law_number": "", "law_year": "",
             "law_type": "", "article_number": "", "about_past": False, "audience": "", "complete": True,
-            "rewritten_question": "ما مدة الإجازة السنوية؟", **values}
+            "rewritten_question": "ما مدة الإجازة السنوية؟", "search_phrase": "", **values}
     return json.dumps(data, ensure_ascii=False)
 
 
@@ -46,12 +46,15 @@ def written(text="الإجازة ثلاثون يومًا.", clause="1-أ", found
 
 # A library that remembers what it was asked.
 class FakeLibrary:
-    def __init__(self, articles=None, asked=([], None)):
+    def __init__(self, articles=None, asked=([], None), more=()):
         self.articles = [make_article()] if articles is None else articles
-        self.asked, self.searches = asked, []
+        self.asked, self.more, self.searches, self.light_searches = asked, list(more), [], []
 
-    # Give the prepared articles.
-    def search(self, question, include_repealed):
+    # Give the prepared articles, or the ones of the light search without rerank.
+    def search(self, question, include_repealed, rerank=True):
+        if not rerank:
+            self.light_searches.append((question, include_repealed))
+            return self.more
         self.searches.append((question, include_repealed))
         return self.articles
 
@@ -89,7 +92,7 @@ def test_answered():
     assert set(result["seconds"]) == {*stages, "total"}
     assert library.searches == [("ما مدة الإجازة السنوية؟", False)]
     assert [call["generation_config"]["thinking_level"] for call in client.calls] == ["low", "medium"]
-    assert result["prompt_versions"] == {"understand": "understand-2", "write": "write-3"}
+    assert result["prompt_versions"] == {"understand": "understand-3", "write": "write-4"}
 
 
 # Without a key the user gets the fixed sentence and the found articles.
@@ -205,6 +208,26 @@ def test_asked_article_comes_first():
     library = FakeLibrary(asked=([asked], None))
     result = ask(FakeClient(understood(), written()), library=library)
     assert [article["article_id"] for article in result["found_articles"]] == ["work-art-9", ARTICLE_ID]
+
+
+# A low best score adds the new articles of the light search after the first five, without repeating any.
+def test_second_search_adds_new_articles():
+    first = [make_article(article_id=f"work-art-{number}", score=0.5 - number / 100) for number in range(1, 6)]
+    more = [make_article(article_id=f"work-art-{number}", score=0.03) for number in (7, 2, 8)]
+    library = FakeLibrary(first, more=more)
+    result = ask(FakeClient(understood(search_phrase=" التزام صاحب العمل "), written(found=False)), library=library)
+    assert library.light_searches == [("التزام صاحب العمل", False)]
+    assert [article["article_id"] for article in result["found_articles"]] == [
+        f"work-art-{number}" for number in (1, 2, 3, 4, 5, 7, 8)]
+
+
+# A high score, an empty phrase or an article asked by number keeps one search.
+@pytest.mark.parametrize("score, phrase, asked", [(0.6, "التزام صاحب العمل", []), (0.1, "", []),
+                                                  (0.1, "التزام صاحب العمل", [make_article(article_id="work-art-9")])])
+def test_no_second_search(score, phrase, asked):
+    library = FakeLibrary([make_article(score=score)], asked=(asked, None), more=[make_article(article_id="more")])
+    ask(FakeClient(understood(search_phrase=phrase), written(found=False)), library=library)
+    assert (len(library.searches), library.light_searches) == (1, [])
 
 
 # The values of the model reach the direct lookup.
@@ -326,6 +349,15 @@ def test_format_articles():
     formatted = format_articles([article], date(2026, 12, 26))[0]
     assert (formatted["not_in_force_yet"], formatted["repealed"], formatted["annex_url"],
             formatted["law_number"], formatted["missing_articles"]) == (True, True, "link", "33", ["3"])
+
+
+# The full name of a shortened body comes from the first article, also when its founding law follows the name.
+def test_body_names():
+    names = read_body_names("المكتب: مكتب الإمارات للبيانات المنشأ بموجب المرسوم بقانون اتحادي رقم (44) لسنة 2021 "
+                            "المشار إليه.\nالهيئة: الهيئة الاتحادية للضرائب.\nالبيانات: معلومات.")
+    assert names == {"المكتب": "مكتب الإمارات للبيانات", "الهيئة": "الهيئة الاتحادية للضرائب"}
+    assert find_used_names("يُقدم البلاغ للهيئة خلال 3 أيام.", names) == {"الهيئة": "الهيئة الاتحادية للضرائب"}
+    assert read_body_names("الجهة: الجهة المحددة في المادة (5) من القانون.") == {}
 
 
 # A clause that is not in the article has no highlight.

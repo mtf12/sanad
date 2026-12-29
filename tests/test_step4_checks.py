@@ -127,7 +127,7 @@ def test_slow_search_passes_the_deadline():
     client = FakeClient(understood())
 
     # Search slowly.
-    def search(question, include_repealed):
+    def search(question, include_repealed, rerank=True):
         time.sleep(0.3)
         return library.articles
 

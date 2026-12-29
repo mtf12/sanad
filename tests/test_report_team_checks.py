@@ -141,7 +141,7 @@ def test_asked_article_first_in_team():
 # Four searches with five different articles each give all twenty to the team.
 def test_twenty_articles_reach_the_team():
     library = FakeLibrary()
-    library.search = lambda question, past: [make_article(article_id=f"{question}-{n}") for n in range(5)]
+    library.search = lambda question, past, rerank=True: [make_article(article_id=f"{question}-{n}") for n in range(5)]
     client = MemberClient(answers={"research": researched("a", "b", "c", "d"), "write": written(article_id="a-0")})
     result = ask(client, library=library)
     assert (len(result["found_articles"]), len(sent(client, 2)["articles"])) == (20, 20)

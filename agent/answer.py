@@ -128,11 +128,23 @@ def reply_answered(result: dict, written: WrittenAnswer, articles: list[dict]) -
             "citations": build_citations(answer["lead"] + answer["body"], articles)}
 
 
-# Search with the rewritten question and put the asked articles first.
+# Tell if the first search is unsure enough to search again with the search phrase.
+def needs_second_search(search_phrase: str, asked_articles: list[dict], found: list[dict],
+                        settings: Settings) -> bool:
+    if not search_phrase or asked_articles:
+        return False
+    return max((article["score"] for article in found), default=0) < settings.second_search_below
+
+
+# Search with the rewritten question, put the asked articles first and add more when the search is unsure.
 def find_articles(understanding: dict, asked_articles: list[dict], search_articles: Callable,
                   settings: Settings) -> list[dict]:
     found = search_articles(understanding["rewritten_question"], understanding["about_past"])
-    return put_first(asked_articles, found)[:settings.search_top_k]
+    articles = put_first(asked_articles, found)[:settings.search_top_k]
+    if not needs_second_search(understanding["search_phrase"], asked_articles, found, settings):
+        return articles
+    more = search_articles(understanding["search_phrase"], understanding["about_past"], rerank=False)
+    return put_first(articles, more)
 
 
 # Look up the article asked by number; give the reply instead when the named law does not have it.
@@ -233,10 +245,13 @@ def load_library(settings: Settings) -> tuple:
         return add_article_texts(articles, client, settings.collection_name, tokenizer,
                                  settings.largest_article_tokens)
 
-    # Search the laws for the question.
-    def search_articles(question, include_repealed):
-        return add_texts(search_laws(question, model, client, settings, include_repealed=include_repealed,
-                                     reranker=reranker))
+    light_settings = settings.model_copy(update={"rerank_top_n": 0, "use_direct_lookup": False,
+                                                 "search_top_k": settings.second_search_articles})
+
+    # Search the laws for the question; without rerank it is the light second search.
+    def search_articles(question, include_repealed, rerank=True):
+        return add_texts(search_laws(question, model, client, settings if rerank else light_settings,
+                                     include_repealed=include_repealed, reranker=reranker))
 
     # Find the articles asked by number.
     def look_up_asked(asked):
