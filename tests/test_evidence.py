@@ -16,9 +16,9 @@ def count_correct(verdicts: list[str]) -> int:
     return verdicts.count("correct")
 
 
-# The strong model numbers, with the second check and with the judge alone.
-def test_strong_model_numbers():
-    rows = read_evidence("strong-model-answers.jsonl")
+# The experimental model numbers, with the second check and with the judge alone.
+def test_experimental_model_numbers():
+    rows = read_evidence("experimental-model-answers.jsonl")
     answered = [row for row in rows if row["status"] == "answered"]
     changed = [row for row in rows if row["changed"]]
     judged = [row["judge"]["verdict"] for row in answered]
@@ -30,9 +30,9 @@ def test_strong_model_numbers():
     assert len(changed) == 8 and all(row["judge"]["verdict"] == "wrong" for row in changed)
 
 
-# The website model numbers, after and before the questions asked again.
-def test_website_model_numbers():
-    rows = read_evidence("website-model-answers.jsonl")
+# The production model numbers, after and before the questions asked again.
+def test_production_model_numbers():
+    rows = read_evidence("production-model-answers.jsonl")
     assert len(rows) == 130
     assert count_correct([row["final"]["verdict"] for row in rows]) == 119
     assert count_correct([row.get("first_run", row["final"])["verdict"] for row in rows]) == 116

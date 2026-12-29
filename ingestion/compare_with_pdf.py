@@ -9,7 +9,6 @@ from pathlib import Path
 from config.settings import get_settings
 from ingestion.cleaner_chunker import (BULLET_START_PATTERN, clean_document, is_page_number_line, is_protected_line,
                                        parse_document_structure, read_split_digits, remove_page_number_from_edges)
-from ingestion.compare_old_chunks import count_meaning, normalize_text
 from ingestion.site_reader import (find_issuing_end, line_to_text, measure_common_words, normalize_heading_line,
                                    read_order_key, read_pdf_document)
 
@@ -24,8 +23,35 @@ SIGNATURE_LINE_PATTERN = re.compile(r"^صدر\s+(?:في|بتاريخ)(?!\w)")  #
 
 BROKEN_FONT_MARK = "ىى"  # broken PDF font, no Arabic word has it
 LOOKALIKE_LETTERS = str.maketrans("یکھہ", "يكهه")  # other keyboards' forms of Arabic letters
-EXTRA_NEGATION_WORDS = ("الا", "والا")  # negations (إلا, ألا) the old comparison misses
+EXTRA_NEGATION_WORDS = ("الا", "والا")  # negations (إلا, ألا) that MEANING_WORDS misses
 KIND_ORDER = {"important": 0, "wording": 1}  # order in the report
+
+DIACRITICS_PATTERN = re.compile(r"[\u064b-\u065f\u0670ـ]")
+# Number or letter of a list item.
+LIST_MARKER_PATTERN = re.compile(r"^\s*(?:\d{1,2}|[أ-ي])\s*[\.\-)]", re.MULTILINE)
+NUMBER_PATTERN = re.compile(r"\d+(?:\.\d+)?")
+THOUSANDS_PATTERN = re.compile(r"(?<=\d),(?=\d{3})")
+ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩أإآى", "0123456789اااي")
+
+# Words that carry a number, amount, duration or negation.
+MEANING_WORDS = set("""واحد واحدة احد احدي اثنين اثنان اثنتين اثنتان ثلاث ثلاثة اربع اربعة خمس خمسة ست ستة سبع سبعة
+ثمان ثماني ثمانية تسع تسعة عشر عشرة عشرون عشرين ثلاثون ثلاثين اربعون اربعين خمسون خمسين ستون ستين سبعون سبعين
+ثمانون ثمانين تسعون تسعين مئة مائة مئتي مائتي الف الفا الاف مليون ملايين نصف ثلث ربع ضعف ضعفي
+درهم درهما دراهم يوم يوما يومين ايام اسبوع اسابيع شهر شهرا شهرين اشهر شهور سنة سنه سنتين سنتان سنوات عاما عامين اعوام
+ساعة ساعات لا لم لن ليس ليست غير عدم دون""".split())
+
+
+# Write a text in one way, without diacritics, Arabic digits and list markers.
+def normalize_text(text: str) -> str:
+    text = DIACRITICS_PATTERN.sub("", text).translate(ARABIC_DIGITS)
+    return THOUSANDS_PATTERN.sub("", LIST_MARKER_PATTERN.sub(" ", text))
+
+
+# Count the numbers and the meaning words of a text.
+def count_meaning(text: str) -> Counter:
+    text = normalize_text(text)
+    words = [re.sub(r"^[وف](?=..)", "", word) for word in re.findall(r"[ء-ي]+", text)]
+    return Counter(NUMBER_PATTERN.findall(text)) + Counter(word for word in words if word in MEANING_WORDS)
 
 
 # Join the title and the lines of an article into one text.

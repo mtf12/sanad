@@ -1,4 +1,4 @@
-# Run the 130-question exam with the strong model in place of Gemini, saving every model and search result.
+# Run the 130-question exam with the experimental model in place of Gemini, saving every model and search result.
 
 import argparse
 import hashlib
@@ -21,19 +21,19 @@ from model.llm_client import CallCounter
 
 # The model sees only what the code sends: no tools, no files, no expected answers.
 MODEL = "claude-opus-5-6"
-# Folder of the saved results of the strong model exam.
-STRONG_DIR = RESULTS_DIR / "strong-model"
+# Folder of the saved results of the experimental model exam.
+EXAM_DIR = RESULTS_DIR / "experimental-model"
 # Saved model outputs, one for each system text and input.
-CACHE_PATH = STRONG_DIR / "ideal_cache.jsonl"
+CACHE_PATH = EXAM_DIR / "ideal_cache.jsonl"
 # Saved search results, one for each search call.
-SEARCHES_PATH = STRONG_DIR / "ideal_searches.jsonl"
+SEARCHES_PATH = EXAM_DIR / "ideal_searches.jsonl"
 # The answers of the exam.
 ANSWERS_PATH = RESULTS_DIR / "answers-ideal.jsonl"
 # Only one thread writes to a cache file at a time.
 LOCK = threading.Lock()
 
 
-# Give the settings of the exam, with the strong model and long time limits.
+# Give the settings of the exam, with the experimental model and long time limits.
 def load_exam_settings():
     return get_settings().model_copy(update={
         "llm_model": MODEL, "llm_spare_model": MODEL, "llm_timeout_seconds": 240,
@@ -167,7 +167,7 @@ def write_answers(records: list[dict | None], setup: dict, output_path: Path) ->
 
 # Read the command options.
 def parse_options() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="The exam of the answers with the strong model.")
+    parser = argparse.ArgumentParser(description="The exam of the answers with the experimental model.")
     parser.add_argument("part", choices=["understand", "search", "answer"])
     parser.add_argument("--live", action="store_true", help="allow model calls; without it only saved outputs are used")
     parser.add_argument("--output", type=Path, default=ANSWERS_PATH, help="answers file of the answer part")

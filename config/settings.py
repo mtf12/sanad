@@ -25,13 +25,11 @@ class Settings(BaseSettings):
     model_config = build_settings_config()
 
     # General
-    app_env: str = "development"
     log_level: str = "INFO"
     load_models: bool = True  # off starts the server without index and models
 
     # Paths
     raw_data_dir: Path = DATA_DIR / "raw"
-    held_out_dir: Path = DATA_DIR / "held_out"  # laws kept for the final test
     site_laws_dir: Path = DATA_DIR / "site_laws"
     processed_data_dir: Path = PROCESSED_DIR
     extracted_data_dir: Path = PROCESSED_DIR / "extracted"

@@ -1,4 +1,4 @@
-# Check step 4 from outside: personal data, injection, the guard, the failure table and the saved evaluation files.
+# Check from outside: personal data, injection, the guard, the failure table and the saved evaluation files.
 
 import time
 import pytest

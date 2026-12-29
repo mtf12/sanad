@@ -12,6 +12,7 @@ services:
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
       LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-https://cloud.langfuse.com}
       IP_HASH_SALT: ${IP_HASH_SALT:-}
+      WEBSITE_KEY: ${WEBSITE_KEY:-}
       DAILY_QUESTION_LIMIT: ${DAILY_QUESTION_LIMIT:-200}
     volumes:
       - ${MODELS_DIR:-../shared-models}/bge-m3:/models/bge-m3:ro

@@ -6,7 +6,6 @@ import time
 from datetime import date
 import pytest
 from google.genai._interactions_errors import APITimeoutError
-from qdrant_client import QdrantClient
 from agent.answer import FIXED_TEXTS, answer_question, print_answer
 from agent.understand import has_follow_up_sign
 from config.settings import Settings
@@ -14,7 +13,7 @@ from model.citations import find_clause_line
 from model.context_builder import find_used_names, format_articles, read_body_names
 from retrieval.direct_lookup import look_up_by_values
 from tests.test_llm import REQUEST, FakeClient, status_error
-from tests.test_retrieval import COLLECTION, fill_collection, make_law_library
+from tests.test_retrieval import COLLECTION, make_law_library
 
 ARTICLE_ID = "work-art-29"
 ARTICLE_TEXT = "1. يستحق العامل إجازة لا تقل عن:\nأ. ثلاثين يومًا عن كل سنة.\nب. يومان عن كل شهر."

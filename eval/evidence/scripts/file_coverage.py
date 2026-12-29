@@ -10,7 +10,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from config.settings import get_settings
-from eval.evidence.scripts.strong_model_exam import STRONG_DIR, ask, refuse_existing
+from eval.evidence.scripts.experimental_model_exam import EXAM_DIR, ask, refuse_existing
 from eval.run_answer_eval import read_lines
 from eval.run_eval import load_index_ids
 from retrieval.embedding import load_embedding_model
@@ -18,9 +18,9 @@ from retrieval.search import search_laws
 from retrieval.vector_store import open_vector_store
 
 # One written question for every law file.
-QUESTIONS_PATH = STRONG_DIR / "coverage_questions.jsonl"
+QUESTIONS_PATH = EXAM_DIR / "coverage_questions.jsonl"
 # The articles the search found for every question.
-RESULTS_PATH = STRONG_DIR / "coverage_results.jsonl"
+RESULTS_PATH = EXAM_DIR / "coverage_results.jsonl"
 
 # Article titles that are not picked: definitions, repeal, publication and other closing articles.
 SKIPPED_TITLES = re.compile("تعاريف|تعريفات|التعاريف|إلغاء|الإلغاء|النشر|السريان|الملغ|نفاذ|القرارات التنفيذية|الأحكام الختامية")

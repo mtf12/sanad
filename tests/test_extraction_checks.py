@@ -1,4 +1,4 @@
-# Checks Phase A (cleaning, structure, doc_id) on all real extracted files.
+# Check the cleaning, the structure and the document ids on all real extracted files.
 
 import re
 from collections import Counter

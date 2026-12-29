@@ -7,7 +7,6 @@ __pycache__/
 .venv/
 venv/
 data/raw/
-data/held_out/
 data/processed/
 data/index/
 data/datasets/
@@ -18,17 +17,6 @@ eval/results/
 *.log
 .DS_Store
 
-# Local work files: problem log and progress.
-problems/
-PROGRESS.md
-
 # Local editor settings.
 .mypy_cache/
 .vscode/
-
-# Experiment outputs made from the PDF files.
-experiments/*/outputs/
-
-# Law text samples and local experiments.
-docs/design/data/
-experiments/

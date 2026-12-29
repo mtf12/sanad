@@ -5,27 +5,27 @@ It answers only from its own library. Every answer written from the library has 
 article number), and plain code checks its amounts, durations, percentages, dates, and article and law numbers against
 the cited articles. It says clearly when the answer is not in the library, and adds a "not legal advice" notice.
 
-This file is the agreed design (2026-12-25). It says **what** each layer does, with which method and which numbers.
-When a method or a number does not work in practice, it is replaced here with the measured number and the reason.
+This file describes the system as it is built: **what** each layer does, with which method and which numbers.
+Where a measurement decided a choice, the number and the reason are given.
 
 ## 0. Overview
 
 ### Layers
 
-| Layer | Name | Built in step | Status |
+| Layer | Name | Code | State |
 |---|---|---|---|
-| A | Law preparation (data ingestion) | 1 | done |
-| B | Chunking | 1 | done |
-| C | Embedding and index | 1 | done |
-| D | Search (retrieval) | 3 | done |
-| E | Input guard | 4 | done |
-| F | Question understanding and memory | 4 | done |
-| G | Routing and the team (multi-agent) | 6 | done |
-| H | Answer writing (generation) | 4 | done |
-| I | Output guard | 4 | done |
-| J | Server, website and database | 2 (law pages), 5 (chat) | done, website design approved |
-| K | Evaluation and monitoring | 3 onwards | search and guard evaluation done; monitoring works on Langfuse; the 130 questions were answered by Gemini and judged (see `eval/ANSWER_RESULTS.md`) |
-| L | Deployment | 7 | published: pages on Vercel, answers from a laptop behind a tunnel; the containers ran on GitHub without models or laws |
+| A | Law preparation (data ingestion) | `ingestion/` | in use |
+| B | Chunking | `ingestion/chunker.py` | in use |
+| C | Embedding and index | `retrieval/`, `scripts/build_index.py` | in use |
+| D | Search (retrieval) | `retrieval/` | in use, measured |
+| E | Input guard | `guardrails/pii_masker.py`, `prompt_defense.py` | in use |
+| F | Question understanding and memory | `agent/understand.py` | in use, measured |
+| G | Routing and the team (multi-agent) | `agent/graph.py`, `report_team.py` | in use; the team was never measured against one writer |
+| H | Answer writing (generation) | `agent/answer.py`, `model/` | in use, measured |
+| I | Output guard | `guardrails/policy_guard.py` | in use, measured |
+| J | Server, website and database | `api/`, `ui/`, `database/` | in use |
+| K | Evaluation and monitoring | `eval/`, `monitoring/` | see `eval/RESULTS.md` and `eval/ANSWER_RESULTS.md`; monitoring on Langfuse |
+| L | Deployment | `website/`, `Dockerfile`, `docker-compose.yml` | pages on Vercel, answers from a laptop behind a tunnel; the containers ran on GitHub without models or laws |
 
 ### Path of one question
 
@@ -49,7 +49,7 @@ question
 - Every model name, number and limit below lives in `config/settings.py`, never inside a function.
 - Every call to Gemini goes through one file, `model/llm_client.py`.
 - API keys and the secret salt for hashes stay in `.env`. The site laws, the index and the models are never committed.
-- Local models are read from the shared folder `../shared-models/`. Never download, copy, change or delete them.
+- Local models are read from the shared folder `../shared-models/`, read only. Sanad never downloads them.
 
 ---
 
@@ -88,7 +88,7 @@ articles, annexes). Chunking, the law pages and the writer all read these files.
 - **Scanned pages** without text go to their own list.
 - **A law that stops** does not stop the others. It stays in the website list with its reason and its official link.
 
-**Accepted when:** indexed laws + laws stopped for a written reason = 812; the numbered article headings of every law are
+**Checks:** indexed laws + laws stopped for a written reason = 812 (810 + 2); the numbered article headings of every law are
 all there and in sequence (مكرر included); no duplicate `article_id`. The `articles` number in `index.json` is not used
 for this check: it counts headings, not articles (page 4011 has 1735 there and 1422 articles).
 
@@ -110,28 +110,24 @@ mixes two articles and makes the citation wrong.
 | Header on every chunk | law name, part, chapter, article number and title |
 | Two texts per chunk | `search_text` (with the header), `display_text` (the original text) |
 
-**Expected (measured on lengths, not built yet):** about 96% of articles stay whole; about 20,700 chunks.
+**Measured on the built chunks:** 25,748 chunks from 19,547 articles and annexes; 94.7% of them are one whole chunk; the largest chunk has 512 tokens.
 
 ## C. Embedding and index
 
 - **Meaning vectors:** `bge-m3` from `../shared-models/bge-m3`, 1024 numbers, normalized, cosine distance.
-- **Word vectors (BM25):** a sparse vector saved on the same point, so adding word search later does not mean
+- **Word vectors (BM25):** a sparse vector saved on the same point, so changing the word search does not mean
   embedding everything again. `k1 = 1.2`, `b = 0.75`, with the IDF modifier of Qdrant.
 - **Text normalization, for the BM25 copy only:** أإآ to ا, ى to ي, ة to ه, no diacritics or tatweel,
   Arabic digits to 0-9, and the prefixes ال / وال / بال / فال / كال / لل removed when 3 letters or more remain.
   The displayed text is never touched.
-- **Precision:** before the build, 200 chunks are embedded in half precision (fp16) and in full precision. Average cosine
-  similarity 0.999 or more: fp16 for the index and for the questions. Otherwise full precision for both.
+- **Precision:** half precision (fp16) for the index and for the questions. It was accepted after 200 chunks were embedded
+  both ways (`scripts/compare_precision.py`) with an average cosine similarity of 0.999998.
 - **Store:** Qdrant in local mode, one collection, two named vectors (`dense`, `bm25`). Preambles are not indexed.
-- **When to move to a Qdrant server:** the search part without the reranker takes more than 0.5 seconds, or the
-  one-program lock blocks the work. The server is the Qdrant binary, run without Docker: Docker is not installed and takes
-  memory the laptop does not have. Only `open_vector_store` changes. Search time is measured at the end of step 1.
+- **When to move to a Qdrant server:** when the search part without the reranker takes more than 0.5 seconds, or when the
+  one-program lock of the local mode blocks the work. Only `open_vector_store` would change.
 - **Building:** 4 texts at a time, every batch saved at once. A second run skips every chunk whose `text_hash` is
   already saved, refreshes its changed fields, and deletes points whose chunk no longer exists.
-  Expected 40 to 60 minutes (estimate).
-
-**Accepted when:** stopping the build in the middle and starting again gives the same number of points without
-repeating finished work.
+  A full build takes about 45 minutes on the laptop. A build that is stopped in the middle goes on from where it was.
 
 ## D. Search (retrieval)
 
@@ -139,13 +135,13 @@ repeating finished work.
 
 1. **Direct lookup.** The question has an article number and a law matched clearly (number and year, or its short name):
    that article comes first. If the name matches a law and its executive regulation, both come, the law first.
-   No law matched, or several unrelated laws: the normal search is used. This is plain code; F's output uses it later.
+   No law matched, or several unrelated laws: the normal search is used. This is plain code, used by the search and with the output of F.
 2. **Two searches:** 30 candidates by meaning and 30 by words.
 3. **Merge:** RRF, equal weights, `k = 60`. Chunks of the same article become one result, keeping the best chunk.
-   This grouping is also applied to the meaning-only search, before the baseline is measured.
+   The meaning-only baseline is grouped the same way.
 4. **Rerank:** `bge-reranker-v2-m3` from `../shared-models/` reads the question with the best chunk of each of the
-   first N articles of the merge and the first N of the meaning search, not with the full article. `max_length = 640`, so a full chunk and a normal question both fit.
-   The rest keep their merged order. It runs in fp16 too, if Hit@1 and MRR do not drop.
+   first N articles of the merge and the first N of the meaning search, not with the full article. `max_length = 640`, so a full chunk
+   and a normal question both fit. The rest keep their merged order. It runs in full precision on the CPU, where fp16 was much slower.
 5. **Result:** the best 5 articles. The writer gets the **full article**. An article above 1,500 tokens gives the
    best found chunk with the one before it and the one after it, and the next found chunk that is not one of them,
    because the answer of a long table can be in another part than the best one.
@@ -158,19 +154,12 @@ asked by number and the best reranker score is under 0.6, this phrase is searche
 reranker (which pushes these articles down against the long question), and the new ones of its best 5 are added after
 the first 5, which do not change. The research of the team does not use it.
 
-**Questions that do not say who is asking:** one extra rule is measured alone in step 3: at most 3 of the 5 articles from
-the same law. The questions file says who is mentioned, because F is built later. The rule stays only if the
-results improve, and then it runs only when F says "not mentioned".
+**Choosing N:** 3, 5 and 10 were measured. N = 10 gave the best Hit@5 (75.5%, against 67.3%) and MRR, because only it can
+bring a new article into the 5, so it was kept although it is slower.
 
-**Choosing N:** measure 3, 5 and 10. For each one write Hit@1, Hit@3, Hit@5, MRR, average seconds and peak memory.
-Take the best result within 3 seconds. Take a slower one, up to 5 seconds, only if its Hit@5 or MRR is better by 0.03 or
-more. All the numbers stay in `eval/RESULTS.md`.
-N = 3 or 5 only changes the order of the 5 results. Only N = 10 can bring a new article into the 5, so judge 3 and 5
-by Hit@1 and MRR, not by Hit@5.
-
-**Every addition is measured alone** (words, merge, reranker, direct lookup, at most 3 from one law): one line each in `eval/RESULTS.md`.
-An addition that raises neither Hit@5 nor MRR is removed from the search and written in the final report. The word search
-is judged after the merge, because that is how it is used.
+**Every addition was measured alone** (words, merge, reranker, direct lookup, at most 3 articles from one law): one line each
+in `eval/RESULTS.md`. The limit of 3 articles from one law changed nothing, so it was removed. The light second search was
+added after the last of these runs, so its effect on Hit@5 is not measured.
 
 ## E. Input guard
 
@@ -203,9 +192,7 @@ question rewritten in formal Arabic legal words.
 - Without a sign: no old message is sent.
 - If the model says the question is incomplete, it is asked once more with the last 3 messages.
 - The writer (H) never sees old messages, only the full rewritten question.
-- Old messages are never sent with every question. The only thing that can change this is the follow-up test in K:
-  if more than 1 in 10 is understood wrongly, always sending the last 2 user questions is measured too, and the better
-  of the two is kept.
+- Old messages are never sent with every question. In the follow-up test of K, 28 of 30 were understood this way.
 
 **If it fails or takes more than 20 seconds:** continue with the original question on the simple route,
 with the audience as "not mentioned".
@@ -224,16 +211,16 @@ LangGraph draws the steps as a fixed map. The model never invents a step.
 - **Limits:** 9 model calls including understanding, 120 seconds, and 3 big requests a day for one session.
   At the limit, the last draft goes to the output guard. If the guard rejects it, there is no rewrite: the fixed sentence
   and the found articles are shown.
-- Until step 6 is built, a big request goes to the one writer. (done)
-- Simple questions must give the same articles before and after LangGraph is added.
+- With `USE_REPORT_TEAM=false` a big request goes to the one writer.
 
 ## H. Answer writing (generation)
 
-- **Model:** `gemini-3.5-flash-lite`. **Spare:** `gemini-3.8-flash` (swapped on 2026-12-26: 3.8 did not answer in time). Check both names, the free limits and the data
-  terms on the official pages before writing code. If a name is not available, use the closest official free Flash model and
-  write it in the final report.
+- **Model:** `gemini-3.5-flash-lite`. **Spare:** `gemini-3.8-flash`. The two were swapped on 2026-12-26, because 3.8 did not
+  answer in time.
 - **Thinking level:** low for F, medium for writing. Do not send `temperature`, `top_p` or `top_k`.
-- **Timeout:** the main model once (at most half of the time left, and never over 20 seconds), then the spare model once. When any of the two was busy (503) or timed out and there is time left, both are tried once more after 4 seconds, also when the spare model has reached its free limit (429). A simple question has 60 seconds in total, all calls included;
+- **Timeout:** the main model once (at most half of the time left, and never over 20 seconds), then the spare model once.
+  When any of the two was busy (503) or timed out and there is time left, both are tried once more after 4 seconds, also
+  when the spare model has reached its free limit (429). A simple question has 60 seconds in total, all calls included;
   after that the user gets the fixed sentence and the found articles.
 - **Structured output:** `lead` (short answer) and `body` (details), each a list of sentences, every sentence with its own
   `citations` (article id and clause); `found` (true or false).
@@ -268,10 +255,10 @@ Plain code on the complete answer, before anyone sees a word of it.
    List numbers, article numbers and clause numbers are not checked as amounts.
 
 The code is in `guardrails/policy_guard.py`. A clause that is not found in the article is shown without a highlight.
-This guard checks numbers, not meaning: a right number on the wrong case can pass, so K measures it.
+This guard checks numbers, not meaning: a right number on the wrong case can pass, and none of 6 such examples was caught.
 
 **On rejection:** one rewrite with the reason. A second rejection gives a fixed sentence, then the found articles.
-**Target:** fewer than 5% of correct answers rejected.
+**Target:** fewer than 5% of correct answers rejected. In the answer exam it was 5.7% (6 of 106), before the last two fixes.
 
 ### What the user gets when something fails
 
@@ -300,9 +287,9 @@ FastAPI. The models load once. Endpoints: `POST /ask` (question, conversation id
 | Limit | Value |
 |---|---|
 | One session | 10 questions a minute |
-| One IP address | 30 questions a minute, and at most 10% of the daily limit |
+| One IP address | 30 questions a minute, and at most 5% of the daily limit (10 questions) |
 | Big requests | 3 a day for one session |
-| Everyone | a daily limit, set from the real free limit of Gemini |
+| Everyone | 200 questions a day; the real free limit of Gemini was not measured |
 
 Above a limit: 429 with a clear message that says which limit and when to try again. The IP is saved only as a salted
 hash. Proxy headers such as `X-Forwarded-For` are trusted only when the request comes from our own proxy.
@@ -355,10 +342,9 @@ Law texts stay in files and Qdrant, not in PostgreSQL.
 
 ## K. Evaluation and monitoring
 
-**Search evaluation:** from 60 to about 120 questions, covering the 16 categories. Hit@1, 3, 5, 10 and MRR.
-- The old line `dense` (Hit@5 = 87.5%, 37 laws) stays as history. The library is now 22 times bigger, so the first
-  measurement on 812 laws, with results grouped by article, is the new baseline.
-- The old 60 questions are checked again: some "no answer" questions now have an answer in the library.
+**Search evaluation:** 130 questions over the 16 categories, 110 of them with an answer. Hit@1, 3, 5, 10 and MRR.
+- The old line `dense` (Hit@5 = 87.5%, 37 laws) stays as history. The first measurement on the
+  whole library, with results grouped by article (`dense-810`, Hit@5 = 68.2%), is the baseline.
 - Every expected article is checked against its text. This is not a lawyer's review, and the
   results file says so.
 
@@ -367,46 +353,39 @@ by mistake, and answers with a right number on the wrong case that passed the gu
 makes no new model calls.
 
 **Follow-up test:** short follow-ups such as «وماذا عن المرضية؟», «والبحّار؟» and «هل تُرحّل؟», and new unrelated questions
-asked after another question. More than 1 in 10 understood wrongly: always sending the last 2 user questions is measured
-on the same test, and the better one is kept.
+asked after another question: 30 in all.
 
 **Monitoring:** Langfuse, after personal data is masked: time and usage of every step, articles found, route, and the
 reason of every rejection. If Langfuse is down, the answer still works.
 
-**First numbers are written as they are.** No tuning until a check passes.
+**Numbers are written as they came out.** Questions and labels are never changed to raise a number.
 
 ## L. Deployment
 
 - **Docker:** the image is built on GitHub, not on the laptop. Models, index and law data stay outside the image.
 - **CI/CD:** tests on every push; the containers ran on GitHub without models or laws. The pages are published on
   Vercel from the branch `production`, and the answers come from a laptop. Free hosts are compared in [hosting.md](hosting.md).
-- **Place:** open. Measured on the development laptop, whole process: CPU at full precision, peak memory footprint 3.2 GB
+- **Place:** the laptop of the author, with the website on Vercel. Measured on the development laptop, whole process: CPU at full precision, peak memory footprint 3.2 GB
   and peak resident memory 4.5 GB; laptop GPU at half precision (fp16), footprint 7.5 - 7.6 GB and resident 2.5 - 2.6 GB.
-  Plan for at least 6 GB for the server ([hosting.md](hosting.md)). If no free host
-  can hold them, the development laptop with a temporary link during a demo is an accepted final result.
+  Plan for at least 6 GB for the server ([hosting.md](hosting.md)).
 - **Proxy:** its timeout is longer than 120 seconds, and it passes the events of `/ask` without holding them back.
-- Nothing becomes public before layers E and I are tested.
 
 ---
 
-## Optional, after everything else
-
-Admin dashboard, chat widget for other websites, a QLoRA experiment on a small Qwen compared with Gemini on the same
-questions, Azure.
-
 ## Not in the project
 
-An Arabic BERT classifier, an MCP server, a model trained from scratch.
+An admin dashboard, a chat widget for other websites, an Arabic BERT classifier, an MCP server, and a trained or fine-tuned
+model.
 
-## Open points
+## Decisions made by measurement
 
-| Point | Decided in |
+| Point | Decision |
 |---|---|
-| Half or full precision for `bge-m3` | step 1, from 200 chunks: fp16 for the index and, on the CPU too, for the questions (2026-12-27): 0.7 s instead of 3.2 s, because the two full models did not fit in 8 GB |
-| N for the reranker | step 3, by the rule in layer D: 10. From 2026-12-27 the first 10 of the meaning search too, about 14 articles: merging pushed down articles only that search finds |
-| Half or full precision for the reranker | step 3, from Hit@1 and MRR: fp16 on the GPU. Now full, on the CPU (2026-12-26); Hit@5 not measured again |
-| At most 3 of the 5 articles from one law | step 3, from the numbers: removed, same results |
-| Which old messages go with a question | step 4, only if the follow-up test fails |
-| Real free limits of Gemini, and the daily limit for everyone | start of step 4 |
-| Langfuse cloud or local | step 7: cloud, in use since 28 December 2026 in the US region (self-hosting needs 4 cores and 16 GiB) |
-| Hosting place for the server, the models and PostgreSQL | the owner: the laptop, with the website on Vercel (`docs/hosting.md`) |
+| Half or full precision for `bge-m3` | from 200 chunks: fp16 for the index and, on the CPU too, for the questions (2026-12-27): 0.7 s instead of 3.2 s, because the two full models did not fit in 8 GB |
+| N for the reranker | 10, as in layer D. From 2026-12-27 the first 10 of the meaning search too, about 14 articles: merging pushed down articles only that search finds |
+| Half or full precision for the reranker | full, on the CPU (2026-12-26); fp16 only on the GPU of a Mac. Hit@5 was 84.5% both ways |
+| At most 3 of the 5 articles from one law | removed, same results |
+| Which old messages go with a question | the last 3, only with a follow-up sign or an incomplete question |
+| Daily limit for everyone | 200, chosen carefully: the real free limits of Gemini were not measured |
+| Langfuse cloud or local | cloud, in use since 28 December 2026 in the US region (self-hosting needs 4 cores and 16 GiB) |
+| Hosting place for the server, the models and PostgreSQL | the laptop, with the website on Vercel (`docs/hosting.md`) |

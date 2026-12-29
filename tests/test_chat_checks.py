@@ -1,4 +1,4 @@
-# Extra checks of step 5: same answer as the terminal, safety of /ask, threads, a closing visitor and the stores.
+# Extra checks of the chat: same answer as the terminal, safety of /ask, threads, a closing visitor and the stores.
 
 import socket
 import threading

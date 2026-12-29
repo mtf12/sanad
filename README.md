@@ -13,17 +13,43 @@ cited articles. It says clearly when the answer is not in the library.
 المبالغ والمدد والنسب والتواريخ وأرقام المواد والقوانين بمطابقتها مع المواد المستشهد بها، ويصرّح بوضوح حين لا تكون
 الإجابة في المكتبة.
 **ما يقدمه سند ليس استشارة قانونية**، والنص الرسمي المنشور هو المرجع عند أي اختلاف.
-في امتحان من 130 سؤالاً على Gemini كانت النتيجة صحيحة في 119 سؤالاً (91.5%)، وقد حكم على الإجابات نموذج لغوي قارنها بنصوص المواد، ولم يراجعها محامٍ ولا أي شخص. وعلى الأسئلة نفسها بنموذج أقوى لا يستعمله الموقع، كانت النتيجة 118 من 130 (90.8%) بحكم النموذج المصحِّح وحده، و126 من 130 (96.9%) بعد مراجعة ثانية أجراها النموذج نفسه. ولم يُعَد الامتحان على النسخة الحالية من الموقع.
+في امتحان من 130 سؤالاً على Gemini كانت النتيجة صحيحة في 119 سؤالاً (91.5%)، وقد حكم على الإجابات نموذج لغوي قارنها بنصوص المواد، ولم يراجعها محامٍ ولا أي شخص. وعلى الأسئلة نفسها بنموذج تجريبي (`claude-opus-5-6`) لا يستعمله الموقع، كانت النتيجة 118 من 130 (90.8%) بحكم النموذج المصحِّح وحده، و126 من 130 (96.9%) بعد مراجعة ثانية أجراها النموذج نفسه. ولم يُعَد الامتحان على النسخة الحالية من الموقع.
+
+## The problem
+The federal laws are public, but a normal question is hard to answer from them. The answer is one article among more than
+19,000. People ask in everyday words, the laws use legal words, and the same subject can have a different rule for
+each group of people. A general language model answers fluently, but it can invent an article or a number, and the reader
+has no way to notice.
+
+## The solution
+- **Retrieval first:** the model that writes sees only the articles that the search found, and must cite them.
+- **Checks in plain code:** an answer with an unknown citation, or with an amount, a duration, a date or a law number that
+  is not in the article it cites, is not shown.
+- **No answer is an answer:** Sanad says that the library has no answer instead of guessing.
+- **The text beside the answer:** the cited article opens next to the answer, with the link of its official page.
 
 ## What is in it
 - A library of 812 laws in 16 categories from [uaelegislation.gov.ae](https://uaelegislation.gov.ae):
   810 are searchable and 2 are listed without text (see [docs/data_sources.md](docs/data_sources.md)).
   19,207 articles, 58 issuing-decree articles and 282 annexes, indexed as 25,748 chunks.
-- Pages to browse the laws, and a chat page. Arabic and English, desktop and phone.
-- The server: FastAPI, a local Qdrant index, two local models (`bge-m3` and `bge-reranker-v2-m3`), Gemini for
-  understanding and writing, PostgreSQL for conversations, and optional Langfuse monitoring.
+- Pages to browse the laws, and a chat page. Arabic and English, desktop and phone:
+  <https://sanad-laws.vercel.app> (the chat works only while the author's laptop is on).
 
-The law data, the index and the models are **not** in this repository.
+![The chat page with an answer and its article](docs/images/chat-page/answered-ar.webp)
+
+## Technology
+| Part | Used |
+|---|---|
+| Language | Python 3.11; HTML, CSS and JavaScript without a framework |
+| Server | FastAPI, uvicorn, Server-Sent Events |
+| Search | Qdrant in local mode, `bge-m3` vectors, BM25 word vectors, RRF, `bge-reranker-v2-m3` |
+| Understanding and writing | Gemini: `gemini-3.5-flash-lite`, spare `gemini-3.8-flash` |
+| Steps of a question | LangGraph |
+| Reading the laws | BeautifulSoup for the pages, PyMuPDF for the annexes |
+| Conversations and limits | PostgreSQL with plain SQL, or memory |
+| Monitoring | Langfuse (optional) |
+| Hosting | Vercel for the pages, a laptop behind a tunnel for the answers; Docker Compose with Caddy for a server |
+| Tests | pytest, GitHub Actions |
 
 ## How a question travels
 ```
@@ -35,8 +61,8 @@ question
        greeting / out of scope -> fixed reply
        simple question         -> search -> one writer
        comparison or report    -> researcher -> analyst -> writer -> reviewer
-  -> search             meaning + words, merged, the first 10 of the merge and of the meaning search reranked, direct lookup by article number;
-                          a light second search when the best score is low
+  -> search             meaning + words, merged; the first 10 of the merge and of the meaning search reranked;
+                        direct lookup by article number; a light second search when the best score is low
   -> output guard       plain code checks citations and numbers before anything is shown
   -> answer word by word, then the text of the article
 ```
@@ -53,11 +79,11 @@ guard, so its numbers are history.
 ### Answers: is what the visitor reads right?
 | What | Result | Limit of the number |
 |---|---|---|
-| **Models of the website, right in the end** | **119 of 130 (91.5%)** | 29 December 2026, commit `c62afa7`; one reading by a language model; 300 seconds allowed for each question, the website gives 60; 22 questions were asked twice (see below) |
+| **Production models (Gemini), right in the end** | **119 of 130 (91.5%)** | 29 December 2026, commit `c62afa7`; one reading by a language model; 300 seconds allowed for each question, the website gives 60; 22 questions were asked twice (see below) |
 | Same exam: shown answers that are correct | 100 of 102 | |
 | Same exam: a correct article cited | 100 of 110 | questions that have an answer in the library |
 | Same exam: correct answers rejected by the guard | 6 of 106 (5.7%, target under 5%) | before the last two fixes of the guard |
-| **A stronger model, not on the website** | **118 of 130 (90.8%)** by the judge alone, **126 of 130 (96.9%)** after a second check | the same model wrote, judged and checked again (see below) |
+| **Experimental model (`claude-opus-5-6`), never on the website** | **118 of 130 (90.8%)** by the judge alone, **126 of 130 (96.9%)** after a second check | the same model wrote, judged and checked again (see below) |
 | Follow-up questions understood | 28 of 30 with Gemini (21 of 30 without a model) | the rewritten question is checked by words |
 
 ### Search: is the right article among the results?
@@ -93,7 +119,7 @@ The 11 wrong results: 7 times Sanad said the library has no answer although it h
 wrong or misleading, and 2 correct answers were held back by the guard. Some of the 130 questions were also used while the
 instructions were being improved, so new questions may do worse.
 
-**With a stronger model.** The same prompts and search, with a stronger language model for understanding and writing. It
+**With the experimental model.** The same prompts and search, with `claude-opus-5-6` for understanding and writing. It
 saw only what the code sends, not the expected answers, and had no tight time limit. An automatic judge called 99 of the
 110 shown answers correct, which gives 118 of 130 with the 19 right "not in the library" replies. A second check changed 8
 of its 11 "wrong" verdicts: the judge had not been given the full names of the bodies and the dates of the laws, which the
@@ -107,9 +133,15 @@ The automatic tests use a fake model and never call Gemini.
 More in [docs/limitations.md](docs/limitations.md) (Arabic).
 
 ## Run on a laptop
-Needed: Python 3.11, [uv](https://docs.astral.sh/uv/), about 8 GB of memory, the two model folders in
-`../shared-models/` (`bge-m3` and `bge-reranker-v2-m3`, 2.1 GB each), and the saved site pages of the laws in
-`data/site_laws/`. Sanad does not download models or laws itself.
+Needed: Python 3.11, [uv](https://docs.astral.sh/uv/), about 8 GB of memory, and two things that are **not in this
+repository** and that Sanad does not download itself:
+- the two models in `../shared-models/`: [`bge-m3`](https://huggingface.co/BAAI/bge-m3) and
+  [`bge-reranker-v2-m3`](https://huggingface.co/BAAI/bge-reranker-v2-m3), 2.1 GB each;
+- the saved pages and PDF files of the laws in `data/site_laws/`. They were downloaded outside this project, and the
+  program that downloaded them is not here ([docs/data_sources.md](docs/data_sources.md)).
+
+So a fresh copy can install, run the tests, count the published verdicts again (`tests/test_evidence.py`) and open the
+pages without laws (`LOAD_MODELS=false`). It cannot answer questions until the models and the laws are added.
 
 ```bash
 uv venv --python 3.11 .venv
@@ -143,7 +175,7 @@ law data; they are mounted from the server's disk:
 | `$MODELS_DIR/bge-m3` and `bge-reranker-v2-m3` | `/models/...` | read only |
 
 ```bash
-cp .env.example .env        # fill it, and add POSTGRES_PASSWORD, SITE_ADDRESS and MODELS_DIR
+cp .env.example .env        # fill it, with POSTGRES_PASSWORD, SITE_ADDRESS and MODELS_DIR
                             # POSTGRES_PASSWORD: letters and digits only (openssl rand -hex 24)
 chmod a+w data/index/.lock  # the server runs as user 10001 and locks this file
 docker compose up -d --build
@@ -180,7 +212,7 @@ so any other setting must be added there too.
 |---|---|---|
 | `GEMINI_API_KEY` | empty | needed for written answers |
 | `LLM_MODEL` / `LLM_SPARE_MODEL` | `gemini-3.5-flash-lite` / `gemini-3.8-flash` | main and spare model |
-| `DATABASE_URL` | empty | PostgreSQL; empty keeps conversations in memory until restart |
+| `DATABASE_URL` | empty | PostgreSQL, in UTF-8; empty keeps conversations in memory until restart |
 | `IP_HASH_SALT` | random at each start | secret for the hash of IP addresses |
 | `TRUSTED_PROXIES` | `[]` | only these addresses may set `X-Forwarded-For` |
 | `WEBSITE_KEY` | empty | secret shared with the website on Vercel, so the server knows the address of its visitors |
@@ -201,9 +233,10 @@ so any other setting must be added there too.
 ```bash
 python -m pytest
 ```
-Tests that need law data, the index or PostgreSQL skip themselves. No test needs a key or the network.
+Tests that need law data or PostgreSQL skip themselves: 21 in a fresh copy, 2 with the law data and no test database.
+No test needs a key, the models or the network.
 `TEST_DATABASE_URL=postgresql://... python -m pytest tests/test_ask.py` runs the database tests on a real,
-empty PostgreSQL.
+empty PostgreSQL database with the UTF-8 encoding.
 
 ## Evaluation
 ```bash
