@@ -6,19 +6,19 @@ Run name: `final`. Made by `python -m eval.run_answer_eval`.
 
 Setup: `{"understand_prompt": "understand-3", "write_prompt": "write-4", "models": ["gemini-3.5-flash-lite", "gemini-3.8-flash"], "search": {"meaning": true, "words": true, "search_candidates": 30, "rrf_k": 60, "rerank_top_n": 10, "reranker_fp16": false, "reranker_max_length": 640, "direct_lookup": true}, "second_search": {"below": 0.6, "articles": 5}}`
 
-The answers were judged by a language model that read each one against the text of the articles, not by a lawyer. The run `final` had 300 seconds for each question because the laptop is slow; the website gives 60. The question understanding failed for 22 questions because Gemini was busy; after a fix of the second try, all 22 were asked again once, and their new answers replace the old ones, right and wrong alike.
+The verdicts were given by a language model (`claude-opus-5-6`) that read each answer against the reference answer and the text of the articles, in one reading and not blind; no lawyer or other person reviewed them. The run `final` had 300 seconds for each question because the laptop is slow; the website gives 60. The question understanding failed for 22 questions because Gemini was busy; after a fix of the second try, all 22 were asked again once, and their new answers replace the old ones, right and wrong alike. The run was made before the guard learned to compare time units and to accept a repealed article with the law that repealed it, so the numbers are history and not a measure of the current code.
 
 | Measure | Value |
 |---|---|
 | Questions answered | 130 of 130 |
-| Right in the end (by hand) | 119 of 130 (91.5%) |
-| Shown answers that are correct (by hand) | 100 of 102 (98.0%) |
+| Right in the end (judged by a language model) | 119 of 130 (91.5%) |
+| Shown answers that are correct (judged by a language model) | 100 of 102 (98.0%) |
 | Right article cited | 100 of 110 |
 | "Not in the library" said when it should be | 19 of 20 |
 | "Not in the library" said wrongly | 7 of 110 |
 | Written answers rejected by the guard | 6 of 108 |
-| Correct answers rejected (by hand, target under 5%) | 6 of 106 (5.7%) |
-| Right number on the wrong case that passed (by hand) | 0 of 102 (0.0%) |
+| Correct answers rejected (judged by a language model, target under 5%) | 6 of 106 (5.7%) |
+| Right number on the wrong case that passed (judged by a language model) | 0 of 102 (0.0%) |
 | Fallbacks | 2 {'rejected': 2} |
 | Average seconds | 20.0 |
 | Longest seconds | 61.5 |
@@ -87,9 +87,8 @@ federal-decree-law-43-2023-art-83: (175) مائة وخمس وسبعون ألف -
 cabinet-decision-66-2022-art-4: (150) مائة وخمسين ألف طن سنوياً لمواد النفط الخام ووقود السفن أو س -> 150000
 cabinet-decision-210-2025-art-7: (500) خمسمئة مليون درهم -> 5e+08
 
-correct: 2 of 38 rejected
+correct: 1 of 38 rejected
   c29: Sentence 2 states 2, which is not in the articles it cites.
-  c36: Sentence 1 states 1, which is not in the articles it cites.
 
 invented_number: 7 of 7 rejected
 

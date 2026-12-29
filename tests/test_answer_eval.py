@@ -121,14 +121,14 @@ def test_measures():
     verdicts = {("a", "shown"): "correct", ("d", 1): "correct", ("d", 2): "wrong"}
     measures = run_answer_eval.measure_answers(records, verdicts, 5, Settings(_env_file=None))
     assert measures["Questions answered"] == "4 of 5"
-    assert measures["Right in the end (by hand)"] == "2 of 4 (50.0%)"
-    assert measures["Shown answers that are correct (by hand)"] == "1 of 1 (100.0%)"
+    assert measures["Right in the end (judged by a language model)"] == "2 of 4 (50.0%)"
+    assert measures["Shown answers that are correct (judged by a language model)"] == "1 of 1 (100.0%)"
     assert measures["Right article cited"] == "1 of 3"
     assert measures["\"Not in the library\" said when it should be"] == "1 of 1"
     assert measures["\"Not in the library\" said wrongly"] == "1 of 3"
     assert measures["Written answers rejected by the guard"] == "2 of 3"
-    assert measures["Correct answers rejected (by hand, target under 5%)"] == "1 of 2 (50.0%)"
-    assert measures["Right number on the wrong case that passed (by hand)"] == "0 of 1 (0.0%)"
+    assert measures["Correct answers rejected (judged by a language model, target under 5%)"] == "1 of 2 (50.0%)"
+    assert measures["Right number on the wrong case that passed (judged by a language model)"] == "0 of 1 (0.0%)"
     assert measures["Fallbacks"] == "1 {'rejected': 1}"
     assert (measures["Average seconds"], measures["Longest seconds"], measures["Over 60 seconds"]) == \
         ("19.0", "70.0", "1")
@@ -140,8 +140,8 @@ def test_measures_with_missing_verdict():
     records = [make_record("a", "answered", ["x"], cited=["x"]), make_record("b", "answered", ["x"], cited=["x"]),
                make_record("c", "not_found", [])]
     measures = run_answer_eval.measure_answers(records, {("a", "shown"): "correct"}, 3, Settings(_env_file=None))
-    assert measures["Right in the end (by hand)"] == "not reviewed: 1 of 2 left"
-    assert measures["Shown answers that are correct (by hand)"] == "not reviewed: 1 of 2 left"
+    assert measures["Right in the end (judged by a language model)"] == "not reviewed: 1 of 2 left"
+    assert measures["Shown answers that are correct (judged by a language model)"] == "not reviewed: 1 of 2 left"
 
 
 # The share of correct answers rejected needs every verdict and counts correct answers only.

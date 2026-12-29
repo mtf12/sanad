@@ -159,7 +159,7 @@ reranker (which pushes these articles down against the long question), and the n
 the first 5, which do not change. The research of the team does not use it.
 
 **Questions that do not say who is asking:** one extra rule is measured alone in step 3: at most 3 of the 5 articles from
-the same law. The questions file marks by hand who is mentioned, because F is built later. The rule stays only if the
+the same law. The questions file says who is mentioned, because F is built later. The rule stays only if the
 results improve, and then it runs only when F says "not mentioned".
 
 **Choosing N:** measure 3, 5 and 10. For each one write Hit@1, Hit@3, Hit@5, MRR, average seconds and peak memory.

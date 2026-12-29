@@ -29,15 +29,18 @@ from retrieval.vector_store import open_vector_store
 FOLLOW_UPS_PATH = BASE_DIR / "eval" / "datasets" / "follow_up_questions.jsonl"
 # Comparisons and reports, with the articles each one should cite.
 BIG_REQUESTS_PATH = BASE_DIR / "eval" / "datasets" / "big_requests.jsonl"
-# Hand written verdicts: run, id, attempt ("shown" or a rejected one's number) and verdict.
+# Verdicts of the answers: run, id, attempt ("shown" or a rejected one's number) and verdict.
 LABELS_PATH = BASE_DIR / "eval" / "datasets" / "answer_labels.jsonl"
 REPORT_PATH = BASE_DIR / "eval" / "ANSWER_RESULTS.md"  # committed report
 # Printed under the setup line of the answers part.
-JUDGE_NOTE = ("The answers were judged by a language model that read each one against the text of the articles, not by "
-              "a lawyer. The run `final` had 300 seconds for each question because the laptop is slow; the website "
-              "gives 60. The question understanding failed for 22 questions because Gemini was busy; after a fix of the "
-              "second try, all 22 were asked again once, and their new answers replace the old ones, right and wrong "
-              "alike.")
+JUDGE_NOTE = ("The verdicts were given by a language model (`claude-opus-5-6`) that read each answer against the "
+              "reference answer and the text of the articles, in one reading and not blind; no lawyer or other person "
+              "reviewed them. The run `final` had 300 seconds for each question because the laptop is slow; the "
+              "website gives 60. The question understanding failed for 22 questions because Gemini was busy; after a "
+              "fix of the second try, all 22 were asked again once, and their new answers replace the old ones, right "
+              "and wrong alike. The run was made before the guard learned to compare time units and to accept a "
+              "repealed article with the law that repealed it, so the numbers are history and not a measure of the "
+              "current code.")
 
 FOLLOW_UP_LIMIT = 0.1  # a higher share of wrong follow-ups measures the other way too
 MAX_FAILURES_IN_A_ROW = 3  # then the model service is down
@@ -241,7 +244,7 @@ def read_rejected_answers(record: dict) -> list[str]:
     return written[:len(record["result"]["rejection_reasons"])]
 
 
-# List every rejected answer with its reason and its verdict by hand.
+# List every rejected answer with its reason and its verdict.
 def list_rejections(records: list[dict], verdicts: dict) -> list[str]:
     rows = []
     for record in records:
@@ -252,7 +255,7 @@ def list_rejections(records: list[dict], verdicts: dict) -> list[str]:
     return rows
 
 
-# Count the verdicts written by hand, or say how many are still missing.
+# Count the written verdicts, or say how many are still missing.
 def describe_review(verdicts: list[str | None], wanted: str) -> str:
     reviewed = [verdict for verdict in verdicts if verdict]
     if len(reviewed) < len(verdicts):
@@ -293,14 +296,14 @@ def measure_answers(records: list[dict], verdicts: dict, question_count: int, se
     spare_calls = sum(call["model"] == settings.llm_spare_model for record in records for call in record["calls"])
     return {
         "Questions answered": f"{len(records)} of {question_count}",
-        "Right in the end (by hand)": describe_right_in_the_end(shown, said_rightly, len(records)),
-        "Shown answers that are correct (by hand)": describe_review(shown, "correct"),
+        "Right in the end (judged by a language model)": describe_right_in_the_end(shown, said_rightly, len(records)),
+        "Shown answers that are correct (judged by a language model)": describe_review(shown, "correct"),
         "Right article cited": f"{sum(map(cites_expected, answerable))} of {len(answerable)}",
         "\"Not in the library\" said when it should be": f"{said_rightly} of {len(unanswerable)}",
         "\"Not in the library\" said wrongly": f"{said_wrongly} of {len(answerable)}",
         "Written answers rejected by the guard": f"{len(rejected)} of {len(rejected) + len(shown)}",
-        "Correct answers rejected (by hand, target under 5%)": describe_correct_rejected(rejected, shown),
-        "Right number on the wrong case that passed (by hand)": describe_review(shown, "wrong_case"),
+        "Correct answers rejected (judged by a language model, target under 5%)": describe_correct_rejected(rejected, shown),
+        "Right number on the wrong case that passed (judged by a language model)": describe_review(shown, "wrong_case"),
         "Fallbacks": f"{sum(fallbacks.values())} {dict(fallbacks) if fallbacks else ''}".strip(),
         "Average seconds": f"{statistics.mean(seconds):.1f}",
         "Longest seconds": f"{max(seconds):.1f}",
