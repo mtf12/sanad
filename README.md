@@ -13,7 +13,7 @@ cited articles. It says clearly when the answer is not in the library.
 المبالغ والمدد والنسب والتواريخ وأرقام المواد والقوانين بمطابقتها مع المواد المستشهد بها، ويصرّح بوضوح حين لا تكون
 الإجابة في المكتبة.
 **ما يقدمه سند ليس استشارة قانونية**، والنص الرسمي المنشور هو المرجع عند أي اختلاف.
-في امتحان من 130 سؤالاً على Gemini كانت النتيجة صحيحة في 116 سؤالاً (89.2%)، وقد حكم على الإجابات نموذج لغوي قارنها بنصوص المواد، ولم يراجعها محامٍ.
+في امتحان من 130 سؤالاً على Gemini كانت النتيجة صحيحة في 119 سؤالاً (91.5%)، وقد حكم على الإجابات نموذج لغوي قارنها بنصوص المواد، ولم يراجعها محامٍ.
 
 ## What is in it
 - A library of 812 laws in 16 categories from [uaelegislation.gov.ae](https://uaelegislation.gov.ae):
@@ -49,10 +49,10 @@ checked against the law texts, **not by a lawyer**.
 
 | What | Result | Limit of the number |
 |---|---|---|
-| **Written answers: right in the end** | **116 of 130 (89.2%)** | real Gemini answers, judged by a language model against the articles, not by a lawyer; 300 seconds allowed for each question, the website gives 60 |
-| Written answers: shown answers that are correct | 97 of 101 | the same exam |
-| Written answers: a correct article cited | 99 of 110 | questions that have an answer in the library |
-| Guard: correct Gemini answers rejected | 4 of 101 (4.0%, target under 5%) | the same exam |
+| **Written answers: right in the end** | **119 of 130 (91.5%)** | real Gemini answers, judged by a language model against the articles, not by a lawyer; 300 seconds allowed for each question, the website gives 60; 22 questions were asked twice (see below) |
+| Written answers: shown answers that are correct | 100 of 102 | the same exam |
+| Written answers: a correct article cited | 100 of 110 | questions that have an answer in the library |
+| Guard: correct Gemini answers rejected | 6 of 106 (5.7%, target under 5%) | the same exam |
 | Search: a correct article in the first 5 | 84.5% (baseline 68.2%) | 110 questions that have an answer, so one question is 0.9% |
 | Search: mean reciprocal rank | 0.745 (baseline 0.597) | the same questions |
 | Search: average time | 3.5 seconds | warm models; much slower when the machine swaps |
@@ -64,8 +64,12 @@ checked against the law texts, **not by a lawyer**.
 
 Details: [eval/RESULTS.md](eval/RESULTS.md) and [eval/ANSWER_RESULTS.md](eval/ANSWER_RESULTS.md).
 
-The 14 wrong results of the exam: 9 times Sanad said the library has no answer although it has one, 4 shown answers were
-wrong or misleading, and 1 answer was held back by the guard. Some of the 130 questions were also used while the
+The first full run gave 116 of 130 (89.2%). In 22 questions the question understanding had failed because Gemini was busy,
+and a mistake in the code skipped the second try. After the fix all 22 were asked again once, and the new answers count,
+right or wrong: 119 of 130. The other 108 answers are from the first run.
+
+The 11 wrong results: 7 times Sanad said the library has no answer although it has one, 2 shown answers were
+wrong or misleading, and 2 correct answers were held back by the guard. Some of the 130 questions were also used while the
 instructions were being improved, so new questions may do worse.
 
 **Not measured yet:** the team against one writer, and the real Gemini limits.

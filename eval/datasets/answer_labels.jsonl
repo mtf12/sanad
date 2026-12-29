@@ -66,11 +66,10 @@
 {"run": "final", "id": "q81", "attempt": "shown", "verdict": "correct"}
 {"run": "final", "id": "q82", "attempt": "shown", "verdict": "correct"}
 {"run": "final", "id": "q83", "attempt": "shown", "verdict": "correct"}
-{"run": "final", "id": "q84", "attempt": "shown", "verdict": "wrong_case"}
+{"run": "final", "id": "q84", "attempt": "shown", "verdict": "correct"}
 {"run": "final", "id": "q85", "attempt": "shown", "verdict": "correct"}
 {"run": "final", "id": "q86", "attempt": "shown", "verdict": "correct"}
 {"run": "final", "id": "q87", "attempt": "shown", "verdict": "correct"}
-{"run": "final", "id": "q88", "attempt": "shown", "verdict": "wrong"}
 {"run": "final", "id": "q89", "attempt": "shown", "verdict": "correct"}
 {"run": "final", "id": "q90", "attempt": "shown", "verdict": "correct"}
 {"run": "final", "id": "q91", "attempt": "shown", "verdict": "correct"}
@@ -99,7 +98,11 @@
 {"run": "final", "id": "q118", "attempt": "shown", "verdict": "correct"}
 {"run": "final", "id": "q119", "attempt": "shown", "verdict": "correct"}
 {"run": "final", "id": "q120", "attempt": "shown", "verdict": "correct"}
-{"run": "final", "id": "q121", "attempt": 1, "verdict": "correct"}
 {"run": "final", "id": "q121", "attempt": "shown", "verdict": "correct"}
 {"run": "final", "id": "q122", "attempt": "shown", "verdict": "correct"}
 {"run": "final", "id": "q125", "attempt": "shown", "verdict": "correct"}
+{"run": "final", "id": "q70", "attempt": "shown", "verdict": "correct"}
+{"run": "final", "id": "q98", "attempt": "shown", "verdict": "correct"}
+{"run": "final", "id": "q88", "attempt": 1, "verdict": "correct"}
+{"run": "final", "id": "q88", "attempt": 2, "verdict": "correct"}
+{"run": "final", "id": "q117", "attempt": 1, "verdict": "correct"}

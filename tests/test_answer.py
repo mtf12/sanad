@@ -103,7 +103,7 @@ def test_no_key():
 
 
 # Understanding fails, by an error or a wrong shape, and the original question is still answered.
-@pytest.mark.parametrize("failures", [[status_error(500)] * 2, [APITimeoutError(REQUEST)] * 2, ['{"language": "ar"}']])
+@pytest.mark.parametrize("failures", [[status_error(500)] * 2, [APITimeoutError(REQUEST)] * 4, ['{"language": "ar"}']])
 def test_understanding_failure_still_answers(failures):
     library = FakeLibrary()
     result = ask(FakeClient(*failures, written()), question="كم الإجازة يا جماعة؟", library=library)
@@ -158,7 +158,7 @@ def test_deadline():
 def test_understanding_time_limit():
     client = FakeClient(understood(), written())
     ask(client)
-    assert client.calls[0]["timeout"] <= 5 < 10 < client.calls[1]["timeout"]
+    assert client.calls[0]["timeout"] <= 10 < 15 < client.calls[1]["timeout"]
 
 
 # Greeting and out of scope get a fixed reply with one call and no search.

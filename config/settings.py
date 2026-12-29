@@ -86,7 +86,7 @@ class Settings(BaseSettings):
     understand_thinking_level: str = "low"
     writer_thinking_level: str = "medium"
     llm_timeout_seconds: float = 20
-    understand_timeout_seconds: float = 10
+    understand_timeout_seconds: float = 20
     answer_deadline_seconds: float = 60
 
     # Answers

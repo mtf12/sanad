@@ -207,7 +207,7 @@ question rewritten in formal Arabic legal words.
   if more than 1 in 10 is understood wrongly, always sending the last 2 user questions is measured too, and the better
   of the two is kept.
 
-**If it fails or takes more than 10 seconds:** continue with the original question on the simple route,
+**If it fails or takes more than 20 seconds:** continue with the original question on the simple route,
 with the audience as "not mentioned".
 **Greeting and out of scope:** a fixed reply, no writing call.
 
@@ -233,7 +233,7 @@ LangGraph draws the steps as a fixed map. The model never invents a step.
   terms on the official pages before writing code. If a name is not available, use the closest official free Flash model and
   write it in the final report.
 - **Thinking level:** low for F, medium for writing. Do not send `temperature`, `top_p` or `top_k`.
-- **Timeout:** the main model once (at most half of the time left, and never over 20 seconds), then the spare model once. When Gemini answers that it is busy (503), both are tried once more after 4 seconds. A simple question has 60 seconds in total, all calls included;
+- **Timeout:** the main model once (at most half of the time left, and never over 20 seconds), then the spare model once. When any of the two was busy (503) or timed out and there is time left, both are tried once more after 4 seconds, also when the spare model has reached its free limit (429). A simple question has 60 seconds in total, all calls included;
   after that the user gets the fixed sentence and the found articles.
 - **Structured output:** `lead` (short answer) and `body` (details), each a list of sentences, every sentence with its own
   `citations` (article id and clause); `found` (true or false).

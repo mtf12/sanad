@@ -90,6 +90,18 @@ def test_busy_models_are_tried_again(monkeypatch):
     assert (result["model"], result["calls"], rests) == (MAIN, 3, [4])
 
 
+# A busy main model is enough for a second round, even when the spare then hits the free limit.
+@pytest.mark.parametrize("failure", [status_error(503), APITimeoutError(REQUEST)])
+def test_busy_main_then_limited_spare(monkeypatch, failure):
+    rests = []
+    monkeypatch.setattr("model.llm_client.BUSY_WAIT_SECONDS", 4)
+    monkeypatch.setattr(time, "sleep", rests.append)
+    client = FakeClient(failure, status_error(429), "{}")
+    result = ask(client)
+    assert (result["model"], result["calls"], rests) == (MAIN, 3, [4])
+    assert [call["model"] for call in client.calls] == [MAIN, SPARE, MAIN]
+
+
 # A second busy round, another error or too little time ends the tries.
 @pytest.mark.parametrize("status, seconds, calls", [(503, 60, 4), (500, 60, 2), (429, 60, 2), (503, 5, 2)])
 def test_end_of_the_tries(monkeypatch, status, seconds, calls):

@@ -35,7 +35,9 @@ REPORT_PATH = BASE_DIR / "eval" / "ANSWER_RESULTS.md"  # committed report
 # Printed under the setup line of the answers part.
 JUDGE_NOTE = ("The answers were judged by a language model that read each one against the text of the articles, not by "
               "a lawyer. The run `final` had 300 seconds for each question because the laptop is slow; the website "
-              "gives 60.")
+              "gives 60. The question understanding failed for 22 questions because Gemini was busy; after a fix of the "
+              "second try, all 22 were asked again once, and their new answers replace the old ones, right and wrong "
+              "alike.")
 
 FOLLOW_UP_LIMIT = 0.1  # a higher share of wrong follow-ups measures the other way too
 MAX_FAILURES_IN_A_ROW = 3  # then the model service is down

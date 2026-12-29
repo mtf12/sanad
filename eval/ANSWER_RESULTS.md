@@ -6,31 +6,33 @@ Run name: `final`. Made by `python -m eval.run_answer_eval`.
 
 Setup: `{"understand_prompt": "understand-3", "write_prompt": "write-4", "models": ["gemini-3.5-flash-lite", "gemini-3.8-flash"], "search": {"meaning": true, "words": true, "search_candidates": 30, "rrf_k": 60, "rerank_top_n": 10, "reranker_fp16": false, "reranker_max_length": 640, "direct_lookup": true}, "second_search": {"below": 0.6, "articles": 5}}`
 
-The answers were judged by a language model that read each one against the text of the articles, not by a lawyer. The run `final` had 300 seconds for each question because the laptop is slow; the website gives 60.
+The answers were judged by a language model that read each one against the text of the articles, not by a lawyer. The run `final` had 300 seconds for each question because the laptop is slow; the website gives 60. The question understanding failed for 22 questions because Gemini was busy; after a fix of the second try, all 22 were asked again once, and their new answers replace the old ones, right and wrong alike.
 
 | Measure | Value |
 |---|---|
 | Questions answered | 130 of 130 |
-| Right in the end (by hand) | 116 of 130 (89.2%) |
-| Shown answers that are correct (by hand) | 97 of 101 (96.0%) |
-| Right article cited | 99 of 110 |
+| Right in the end (by hand) | 119 of 130 (91.5%) |
+| Shown answers that are correct (by hand) | 100 of 102 (98.0%) |
+| Right article cited | 100 of 110 |
 | "Not in the library" said when it should be | 19 of 20 |
-| "Not in the library" said wrongly | 9 of 110 |
-| Written answers rejected by the guard | 4 of 105 |
-| Correct answers rejected (by hand, target under 5%) | 4 of 101 (4.0%) |
-| Right number on the wrong case that passed (by hand) | 1 of 101 (1.0%) |
-| Fallbacks | 1 {'rejected': 1} |
-| Average seconds | 20.6 |
-| Longest seconds | 92.0 |
+| "Not in the library" said wrongly | 7 of 110 |
+| Written answers rejected by the guard | 6 of 108 |
+| Correct answers rejected (by hand, target under 5%) | 6 of 106 (5.7%) |
+| Right number on the wrong case that passed (by hand) | 0 of 102 (0.0%) |
+| Fallbacks | 2 {'rejected': 2} |
+| Average seconds | 20.0 |
+| Longest seconds | 61.5 |
 | Over 60 seconds | 2 |
-| Model calls | 278 (26 to the spare model) |
+| Model calls | 268 (11 to the spare model) |
 
 ### Rejected answers
 
 - q34 attempt 1 (correct): Sentence 1 names article 45 that it does not cite from that law. Answer: المادة 45 ملغاة وليست سارية المفعول بموجب القانون رقم (5) لسنة 2008م.
 - q34 attempt 2 (correct): Sentence 1 names article 45 that it does not cite from that law. Answer: المادة 45 ملغاة بموجب القانون رقم (5) لسنة 2008م.
 - q73 attempt 1 (correct): Sentence 1 states 20, which is not in the articles it cites. Answer: Civil marriage requires that both parties are at least (21) one and twenty Gregorian years old, possess legal capacity, the marriage is between a male and a female, and both expressly consent to it. Additional conditions include that the marriage is not between prohibited relatives up to the third degree, not between an adopted child and foster parents or their natural children, and signing the disclosure form. Procedures require submitting the application along with identity, residency, and age documents to the documentation judge, and the judge ratifies the contract after verifying conditions and holding a hearing for the spouses' consent.
-- q121 attempt 1 (correct): Sentence 1 names article 3 that it does not cite from that law. Answer: المادة (3) ملغاة بموجب المرسوم بقانون اتحادي رقم (2) لسنة 2025.
+- q88 attempt 1 (correct): Sentence 2 states 1, which is not in the articles it cites. Answer: The Crimes and Penalties Law punishes with a fine not exceeding (5,000) five thousand Dirhams anyone who exhausts, tortures, or mistreats a domestic or tamed animal, or abstains from caring for it when its care is incumbent upon him. The Animal Welfare Law punishes with imprisonment for a term not exceeding one year and a fine not exceeding (200,000) two hundred thousand Dirhams, or either of them, anyone who causes damage, harm, pain, or annoyance to animals.
+- q88 attempt 2 (correct): Sentence 2 states 2, which is not in the articles it cites. Answer: Under مرسوم بقانون اتحادي رقم (31) لسنة 2021 بإصدار قانون الجرائم والعقوبات, anyone who exhausts, tortures, or mistreats a domestic or tame animal, or fails to care for it, is punished with a fine not exceeding (5,000) five thousand dirhams. Additionally, under قانون اتحادي رقم (16) لسنة 2007 في شأن الرفق بالحيوان, anyone who causes harm, injury, pain, or annoyance to animals is punished with imprisonment for a term not exceeding a year and a fine not exceeding (200,000) two hundred thousand dirhams, or one of these two penalties.
+- q117 attempt 1 (correct): Sentence 1 states 1, which is not in the articles it cites. Answer: Article 18 addresses consecutive working hours, prohibiting an employee from working more than 5 consecutive hours without a rest period or periods totaling at least one hour.
 
 ## Big requests: the team against one writer
 
