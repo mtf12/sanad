@@ -66,12 +66,29 @@ def test_team_answers():
     assert result["citations"][0]["article_id"] == ARTICLE_ID
 
 
-# The reviewer sends the draft back twice at most; a third time never happens.
+# The reviewer sends the draft back twice at most; a third rejection ends with the fixed sentence and the articles.
 def test_no_third_send_back():
     client = make_client(written(), reviewed(False), written(), reviewed(False), written(), reviewed(False))
     result = ask(client)
-    assert (result["status"], result["model_calls"], client.outcomes) == ("answered", 9, [])
+    assert (result["status"], result["reason"], result["model_calls"], client.outcomes) == \
+        ("fallback", "reviewer_rejected", 9, [])
+    assert result["lead"][0]["text"] == FIXED_TEXTS["fallback"]["ar"]
+    assert result["found_articles"] and not result["body"] and not result["citations"]
     assert sent(client, 5)["reviewer_notes"] == ["صحح المدة"] and sent(client, 5)["previous_answer"]["found"]
+
+
+# A draft corrected as the reviewer asked, then approved, is shown.
+@pytest.mark.parametrize("rejections, calls", [(1, 7), (2, 9)])
+def test_corrected_draft_is_shown(rejections, calls):
+    client = make_client(*[written(), reviewed(False)] * rejections, written(), reviewed())
+    result = ask(client)
+    assert (result["status"], result["reason"], result["model_calls"]) == ("answered", None, calls)
+
+
+# Without any send-back allowed, the first rejection already ends with the fixed sentence.
+def test_rejection_without_send_backs():
+    result = ask(make_client(written(), reviewed(False)), review_send_backs=0)
+    assert (result["status"], result["reason"], result["model_calls"]) == ("fallback", "reviewer_rejected", 5)
 
 
 # A rejected draft at nine calls gives the fixed sentence and the articles, with no tenth call.
@@ -84,13 +101,13 @@ def test_rejected_at_the_limit():
     assert result["found_articles"] and len(result["rejection_reasons"]) == 1 and len(client.outcomes) == 1
 
 
-# Failed calls count too: the limit stops before a tenth call and the last draft goes to the guard.
+# Failed calls count too: the limit stops before a tenth call, and the rejected draft is not shown.
 def test_retries_count_to_the_limit():
     failure = status_error(503)
     client = FakeClient(failure, understood(question_type="big_request"), failure, researched(), failure, ANALYSIS,
                         failure, written(), reviewed(False), written())
     result = ask(client)
-    assert (result["status"], result["model_calls"], len(client.calls)) == ("answered", 9, 9)
+    assert (result["status"], result["reason"], len(client.calls)) == ("fallback", "call_limit", 9)
     assert len(client.outcomes) == 1
 
 
@@ -137,6 +154,16 @@ def test_time_limit(monkeypatch, seconds, calls, status):
     assert all(call["timeout"] <= 20 for call in client.calls)
 
 
+# When the time ends after a rejection, the rejected draft is not shown.
+def test_time_ends_after_a_rejection(monkeypatch):
+    clock = FakeClock()
+    monkeypatch.setattr(time, "monotonic", clock.monotonic)
+    client = SlowClient(clock, 24, understood(question_type="big_request"), researched(), ANALYSIS, written(),
+                        reviewed(False))
+    result = ask(client)
+    assert (result["status"], result["reason"], result["model_calls"]) == ("fallback", "deadline", 5)
+
+
 # Ten questions of the researcher are cut to four.
 def test_four_questions_at_most():
     client, library = make_client(written(), reviewed()), FakeLibrary()
@@ -172,13 +199,15 @@ def test_failing_researcher_or_analyst(member):
     assert len(library.searches) == (1 if member == 1 else 2)
 
 
-# A writer with no draft gives the fixed sentence; a failed reviewer or correction keeps the draft.
+# A reviewer that fails has rejected nothing, so the draft is shown; a draft it rejected before is not, when the
+# correction or its second review fails.
 @pytest.mark.parametrize("after_analyst, status", [
     (["not json"] * 2, "fallback"), ([written()] + ["not json"] * 2, "answered"),
-    ([written(), reviewed(False)] + ["not json"] * 2, "answered")])
+    ([written(), reviewed(False)] + ["not json"] * 2, "fallback"),
+    ([written(), reviewed(False), written()] + ["not json"] * 2, "fallback")])
 def test_failing_writer_or_reviewer(after_analyst, status):
     result = ask(make_client(*after_analyst))
-    assert result["status"] == status
+    assert (result["status"], result["reason"]) == (status, "llm_failed" if status == "fallback" else None)
     assert result["found_articles"]
 
 

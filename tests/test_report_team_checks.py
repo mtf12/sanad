@@ -72,19 +72,20 @@ def test_random_mixes_never_pass_nine_calls():
             assert "تسعون" not in result["lead"][0]["text"], seed
 
 
-# A reviewer that never approves gets three looks and the writer two corrections, then the guard decides.
-@pytest.mark.parametrize("draft, status", [(written(), "answered"), (written(WRONG), "fallback")])
-def test_endless_reviewer(draft, status):
+# A reviewer that never approves gets three looks and the writer two corrections, then no draft is shown.
+@pytest.mark.parametrize("draft", [written(), written(WRONG)])
+def test_endless_reviewer(draft):
     client = MemberClient(answers={"review": reviewed(False), "write": draft})
     result = ask(client)
     assert (client.members.count("write"), client.members.count("review")) == (3, 3)
-    assert (result["status"], result["model_calls"]) == (status, 9)
+    assert (result["status"], result["reason"], result["model_calls"]) == ("fallback", "reviewer_rejected", 9)
 
 
-# A verdict "not approved" without any problem does not send the draft back.
+# A verdict "not approved" without any problem gives the writer nothing to correct, so the draft is not shown.
 def test_refusal_without_problems():
     client = MemberClient(answers={"review": '{"approved": false, "problems": []}'})
-    assert ask(client)["model_calls"] == 5
+    result = ask(client)
+    assert (result["status"], result["reason"], result["model_calls"]) == ("fallback", "reviewer_rejected", 5)
 
 
 # JSON of the wrong shape from any member is handled without an error.
@@ -201,23 +202,24 @@ def test_requests_share_no_state():
             thread.start()
         for thread in threads:
             thread.join()
-        assert [(results[n]["model_calls"], results[n]["citations"][0]["article_id"]) for n in ("one", "two")] == \
-            [(9, "one"), (5, "two")]
+        assert [(results[n]["model_calls"], results[n]["status"], results[n]["found_articles"][0]["article_id"])
+                for n in ("one", "two")] == [(9, "fallback", "one"), (5, "answered", "two")]
 
 
 # A team request sends its stages first, then the words, the citations and done.
 def test_team_events_through_ask(start):
-    client = start(MemberClient(answers={"review": reviewed(False)}))
+    client = start(MemberClient())
     events = [event for event in read_events(post_question(client)) if event[0] != "ping"]
     names = [name for name, _ in events]
     stages = [data["stage"] for name, data in events if name == "stage"]
-    assert stages == ["understand", "search", "write", "write", *["check", "write"] * 2, "check", "check"]
-    assert names == ["stage"] * 10 + ["word"] * 3 + ["citations", "done"]
+    assert stages == ["understand", "search", "write", "write", "check", "check"]
+    assert names == ["stage"] * 6 + ["word"] * 3 + ["citations", "done"]
 
 
-# A draft the guard rejects sends none of its words.
-def test_no_rejected_word_through_ask(start):
-    client = start(MemberClient(answers={"write": written(WRONG), "review": reviewed(False)}))
+# A draft the guard or the reviewer rejects sends none of its words.
+@pytest.mark.parametrize("approved", [True, False])
+def test_no_rejected_word_through_ask(start, approved):
+    client = start(MemberClient(answers={"write": written(WRONG), "review": reviewed(approved)}))
     events = read_events(post_question(client))
     assert "تسعون" not in json.dumps(events, ensure_ascii=False)
     assert events[-1][1]["status"] == "fallback" and events[-1][1]["found_articles"]

@@ -96,19 +96,18 @@ def ask_team_writer(state: AnswerState, rejected_because: str | None = None) -> 
     return ask_member(state, prompt, system_text, WrittenAnswer, state["settings"].writer_thinking_level)
 
 
-# Writer: write the draft, or correct it; a failed correction keeps the draft before it.
+# Writer: write the draft, or correct it; without a correction the draft the reviewer rejected is not shown.
 def write_draft(state: AnswerState) -> dict:
     with run_stage(state["result"], "write", state["on_stage"]):
         try:
             return {"draft": ask_team_writer(state)}
         except (LlmError, ValidationError) as error:
             logger.warning("Team writer failed: %s", type(error).__name__)
-            if state.get("draft"):
-                return {"writer_failed": True}
             return {"result": reply_fallback(state["result"], name_failure(error, state["deadline"]))}
 
 
-# Reviewer: check the draft against the articles and send it back a limited number of times.
+# Reviewer: approve the draft, send it back a limited number of times, or end with the fixed sentence.
+# A reviewer that fails has rejected nothing, so the guard decides alone, unless an earlier rejection is still open.
 def review(state: AnswerState) -> dict:
     send_backs = state.get("send_backs", 0)
     with run_stage(state["result"], "check", state["on_stage"]):
@@ -117,9 +116,13 @@ def review(state: AnswerState) -> dict:
                                  REVIEW_SYSTEM, Review, state["settings"].writer_thinking_level)
         except (LlmError, ValidationError) as error:
             logger.warning("Reviewer failed: %s", type(error).__name__)
+            if send_backs:
+                return {"result": reply_fallback(state["result"], name_failure(error, state["deadline"]))}
             return {"reviewer_notes": []}
-    if verdict.approved or not verdict.problems or send_backs >= state["settings"].review_send_backs:
+    if verdict.approved:
         return {"reviewer_notes": []}
+    if not verdict.problems or send_backs >= state["settings"].review_send_backs:
+        return {"result": reply_fallback(state["result"], "reviewer_rejected")}
     return {"reviewer_notes": verdict.problems, "send_backs": send_backs + 1}
 
 

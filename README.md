@@ -224,7 +224,7 @@ so any other setting must be added there too.
 | `MODEL_DEVICE` | `cpu` | where the two local models run: `cpu` or `mps` (the GPU of a Mac) |
 | `EMBEDDING_HALF_PRECISION` | true | half precision (fp16), like the saved index: one short question is fast on a CPU too, and it takes half the memory |
 | `RERANKER_HALF_PRECISION` | false | half precision (fp16): set true only with `mps`, it was much slower on a CPU |
-| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | empty | both set: monitoring on |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | empty | both set: monitoring on, with times, tokens and ids only, never the text of a question or an answer |
 | `LANGFUSE_BASE_URL` | `https://cloud.langfuse.com` | the EU cloud; the live site uses the US one |
 | `SECOND_SEARCH_BELOW` | 0.6 | a lower best reranker score starts the second search; 0 turns it off |
 | `USE_REPORT_TEAM` | true | false: big requests go to one writer |

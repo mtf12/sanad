@@ -26,4 +26,3 @@ class AnswerState(TypedDict, total=False):
     draft: WrittenAnswer | None
     reviewer_notes: list[str]
     send_backs: int
-    writer_failed: bool

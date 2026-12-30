@@ -1,4 +1,4 @@
-# Send one trace of every question to Langfuse, with masked text only; monitoring never changes an answer.
+# Send one trace of every question to Langfuse, without any text of it; monitoring never changes an answer.
 
 import logging
 from contextlib import contextmanager
@@ -6,7 +6,6 @@ from contextvars import ContextVar
 from langfuse import Langfuse
 from langfuse.span_filter import is_langfuse_span
 from config.settings import Settings
-from guardrails.pii_masker import mask_personal_data
 
 logger = logging.getLogger(__name__)
 
@@ -76,9 +75,9 @@ def observe_under(parent, name: str, kind: str, fields: dict):
         end_span(span)
 
 
-# Open the trace of one question; the question must already be masked.
-def trace_question(masked_question: str):
-    return observe_under(CLIENT, "question", "span", {"input": masked_question})
+# Open the trace of one question; the question itself is not sent.
+def trace_question():
+    return observe_under(CLIENT, "question", "span", {})
 
 
 # Open one step inside the trace of the current question.
@@ -99,15 +98,14 @@ def record_failed_call(span, error: Exception) -> None:
     update_span(span, level="ERROR", status_message=f"{type(error).__name__} status={status}")
 
 
-# Save the answer and how it was reached: ids, route, status, versions, reasons and seconds.
+# Save how the answer was reached, without its text: ids, route, status, versions, seconds and the number of rejections.
 def record_answer(span, result: dict) -> None:
     if span is None:
         return
-    answer = {part: [mask_personal_data(sentence["text"]) for sentence in result[part]] for part in ("lead", "body")}
     details = {field: result[field] for field in ("status", "reason", "route", "language", "model_calls",
                                                   "prompt_versions", "seconds")}
     details["found_article_ids"] = [article["article_id"] for article in result["found_articles"]]
     details["cited_article_ids"] = [citation["article_id"] for citation in result["citations"]
                                     if citation["article_id"]]
-    details["rejection_reasons"] = [mask_personal_data(reason) for reason in result["rejection_reasons"]]
-    update_span(span, output=answer, metadata=details)
+    details["rejections"] = len(result["rejection_reasons"])
+    update_span(span, metadata=details)

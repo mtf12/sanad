@@ -68,17 +68,17 @@ def after_research(state: AnswerState) -> str:
     return END if state["result"]["status"] else "analyse"
 
 
-# Choose the reviewer, or the guard when there is nothing new to review.
+# Choose the reviewer, or the guard when the writer found no answer.
 def after_write(state: AnswerState) -> str:
     if state["result"]["status"]:
         return END
-    if state.get("writer_failed") or not state["draft"].found:
-        return "check_draft"
-    return "review"
+    return "review" if state["draft"].found else "check_draft"
 
 
-# Send the draft back to the writer while the reviewer has notes.
+# Send the draft back to the writer while the reviewer has notes; a rejected draft never goes on.
 def after_review(state: AnswerState) -> str:
+    if state["result"]["status"]:
+        return END
     return "write_draft" if state["reviewer_notes"] else "check_draft"
 
 
@@ -94,7 +94,7 @@ def build_graph():
     graph.add_conditional_edges("research", after_research, ["analyse", END])
     graph.add_edge("analyse", "write_draft")
     graph.add_conditional_edges("write_draft", after_write, ["review", "check_draft", END])
-    graph.add_conditional_edges("review", after_review, ["write_draft", "check_draft"])
+    graph.add_conditional_edges("review", after_review, ["write_draft", "check_draft", END])
     graph.add_edge("check_draft", END)
     return graph.compile()
 

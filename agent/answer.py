@@ -212,7 +212,7 @@ def answer_question(question: str, history: list[dict], settings: Settings, llm_
     refusal = find_refusal_reason(question, settings.question_max_chars)
     masked = "" if refusal == "too_long" else mask_personal_data(question)
     result = start_result(masked, detect_language(question))
-    with trace_question(masked) as trace:
+    with trace_question() as trace:
         if refusal:
             result = reply_refused(result, refusal)
         else:

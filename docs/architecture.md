@@ -209,8 +209,12 @@ LangGraph draws the steps as a fixed map. The model never invents a step.
   - **Writer** writes (1 call).
   - **Reviewer** checks the draft against the articles (1 call) and sends it back twice at most (2 calls each time).
 - **Limits:** 9 model calls including understanding, 120 seconds, and 3 big requests a day for one session.
-  At the limit, the last draft goes to the output guard. If the guard rejects it, there is no rewrite: the fixed sentence
-  and the found articles are shown.
+  If the guard rejects a draft at the limit, there is no rewrite: the fixed sentence and the found articles are shown.
+- **A draft the reviewer rejected is never shown.** The fixed sentence and the found articles are shown instead, with the
+  reason `reviewer_rejected` when no send-back is left, or the reason of the failure (`limit`, `call_limit`, `deadline`,
+  `llm_failed`) when the correction or its second review could not be made.
+- **A reviewer that fails has rejected nothing:** if it never rejected a draft of this request, the draft goes to the
+  output guard alone. The guard may still ask for one rewrite after the approval; that rewrite is not reviewed again.
 - With `USE_REPORT_TEAM=false` a big request goes to the one writer.
 
 ## H. Answer writing (generation)
@@ -355,8 +359,10 @@ makes no new model calls.
 **Follow-up test:** short follow-ups such as «وماذا عن المرضية؟», «والبحّار؟» and «هل تُرحّل؟», and new unrelated questions
 asked after another question: 30 in all.
 
-**Monitoring:** Langfuse, after personal data is masked: time and usage of every step, articles found, route, and the
-reason of every rejection. The search is one step, without a separate time for each of its parts. Langfuse works out the
+**Monitoring:** Langfuse gets numbers and names only: time of every step, model, tokens, error type, status, route,
+language, prompt versions, number of rejections, and the ids of the articles found and cited. The question, the earlier
+messages, the prompts, the law texts, the answer and the text of a rejection are never sent, even masked, and no setting
+turns them on. The search is one step, without a separate time for each of its parts. Langfuse works out the
 cost from the tokens at paid prices, thinking tokens included. The key of the server may send traces but not read them,
 so they are read on the website of Langfuse. If Langfuse is down, the answer still works.
 

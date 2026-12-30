@@ -1,15 +1,19 @@
-# Test the traces sent to Langfuse with a fake client, and that monitoring never changes an answer.
+# Test the traces sent to Langfuse, that no text is in them, and that monitoring never changes an answer.
 
+import gzip
 import json
 import logging
 import threading
 import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
+from google.protobuf.json_format import MessageToDict
 from langsmith import utils as langsmith_utils
+from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
 from agent.answer import answer_question
 from config.settings import Settings
 from monitoring import tracing
-from tests.test_answer import ARTICLE_ID, FakeLibrary, understood, written
+from tests.test_answer import ARTICLE_ID, FakeLibrary, make_article, understood, written
 from tests.test_llm import FakeClient, status_error
 from tests.test_report_team import ANALYSIS, QUESTION, researched, reviewed
 
@@ -104,15 +108,15 @@ def test_one_trace_per_question(langfuse):
     assert (call.kind, call.fields["model"]) == ("generation", "gemini-3.5-flash-lite")
     assert call.fields["metadata"] == {"thinking_level": "low"}
     assert call.fields["usage_details"] == {"input": 10, "output": 4}
-    assert trace.fields["input"] == result["masked_question"]
-    assert trace.fields["output"] == {"lead": ["الإجازة ثلاثون يومًا."], "body": []}
+    assert result["status"] == "answered"
+    assert all("input" not in span.fields and "output" not in span.fields for span in walk(trace))
     details = trace.fields["metadata"]
     assert (details["status"], details["reason"], details["route"], details["model_calls"]) == \
         ("answered", None, "simple", 2)
     assert details["found_article_ids"] == details["cited_article_ids"] == [ARTICLE_ID]
     assert details["prompt_versions"] == {"understand": "understand-3", "write": "write-4"}
     assert set(details["seconds"]) == {"understand", "search", "write", "check", "total"}
-    assert "ثلاثين يومًا عن كل سنة" not in dump(trace)
+    assert details["rejections"] == 0
 
 
 # Thinking tokens are sent under a name that has a price, or the cost would leave them out.
@@ -122,25 +126,102 @@ def test_thinking_tokens_have_a_price():
     assert span.fields["usage_details"] == {"input": 10, "output": 4, "output_reasoning": 7}
 
 
-# Personal data of the question, the history and the answer never reaches the trace.
-def test_only_masked_text_is_sent(langfuse):
-    question = f"وماذا عن هويتي {EMIRATES_ID} ورقمي {PHONE}؟"
-    history = [{"role": "user", "text": f"رقمي {PHONE}"}]
-    answer = written(f"اتصل على {PHONE} وهويتك {EMIRATES_ID} ثلاثون يومًا.")
-    ask(FakeClient(understood(rewritten_question=f"إجازة صاحب الهوية {EMIRATES_ID}"), answer, answer),
-        question, history)
-    sent = dump(langfuse)
-    assert EMIRATES_ID not in sent and PHONE not in sent
-    assert "[رقم هوية]" in sent
+# A server on this machine that keeps every trace the real client sends to it.
+@pytest.fixture
+def trace_server(monkeypatch):
+    received = []
+
+    # Read one delivery as Langfuse would.
+    class Receiver(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            if self.headers.get("Content-Encoding") == "gzip":
+                body = gzip.decompress(body)
+            received.append(MessageToDict(ExportTraceServiceRequest.FromString(body)))
+            self.send_response(200)
+            self.end_headers()
+
+        # Keep the test output quiet.
+        def log_message(self, *values):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Receiver)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setattr(tracing, "CLIENT", None)
+    tracing.start_tracing(Settings(_env_file=None, langfuse_public_key=f"pk-test-{server.server_port}",
+                                   langfuse_secret_key="sk-test",
+                                   langfuse_base_url=f"http://127.0.0.1:{server.server_port}"))
+    yield received
+    tracing.CLIENT.shutdown()
+    server.shutdown()
+    server.server_close()
 
 
-# A rejected answer keeps the reason of every rejection.
-def test_rejection_reasons_are_recorded(langfuse):
+# Give the spans of the deliveries, each with its name and its fields.
+def read_spans(received):
+    spans = [span for delivery in received for resource in delivery["resourceSpans"]
+             for scope in resource["scopeSpans"] for span in scope["spans"]]
+    return [(span["name"], {field["key"]: next(iter(field["value"].values())) for field in span["attributes"]})
+            for span in spans]
+
+
+# Nothing of the question, the history, the prompts, the articles, the notes or the answer leaves the server.
+@pytest.mark.parametrize("team", [False, True])
+def test_no_text_in_exported_traces(trace_server, team):
+    private = ["SECRET-NAME", "SECRET-HISTORY", "SECRET-REWRITE", "SECRET-ANSWER", "SECRET-NOTE", "SECRET-LAW",
+               "SECRET-RESEARCH", EMIRATES_ID, PHONE, "ali@example.com", "secret body"]
+    question = f"اسمي SECRET-NAME وهويتي {EMIRATES_ID} ورقمي {PHONE} وبريدي ali@example.com، كم الإجازة؟"
+    history = [{"role": "user", "text": f"SECRET-HISTORY {PHONE}"}]
+    wrong = written(f"SECRET-ANSWER {PHONE} الإجازة 45 يومًا.")
+    outcomes = [understood(rewritten_question=f"SECRET-REWRITE {EMIRATES_ID}", question_type="simple"),
+                status_error(503), wrong, wrong]
+    if team:
+        notes = json.dumps({"approved": False, "problems": ["SECRET-NOTE"]})
+        outcomes = [understood(rewritten_question="SECRET-REWRITE", question_type="big_request"),
+                    researched("SECRET-RESEARCH"), ANALYSIS, wrong, notes, wrong, reviewed(), wrong]
+    client = FakeClient(*outcomes)
+    result = ask(client, question, history, FakeLibrary([make_article("SECRET-LAW ثلاثين يومًا")]))
+    assert result["status"] == "fallback" and client.outcomes == []
+    tracing.CLIENT.flush()
+    sent = json.dumps(trace_server, ensure_ascii=False)
+    assert "question" in dict(read_spans(trace_server))
+    assert [text for text in private if text in sent] == []
+    assert not any("\u0600" <= letter <= "\u06ff" for letter in sent) and "\\u06" not in sent
+    assert not any(key.endswith((".input", ".output")) for _, fields in read_spans(trace_server) for key in fields)
+
+
+# The delivery still has the steps, the model, the tokens, the error and how the answer was reached.
+def test_exported_traces_stay_useful(trace_server):
+    ask(FakeClient(understood(), status_error(503), written()))
+    tracing.CLIENT.flush()
+    spans = read_spans(trace_server)
+    assert sorted(name for name, _ in spans) == ["Understanding", "WrittenAnswer", "WrittenAnswer", "check",
+                                                 "question", "search", "understand", "write"]
+    calls = [fields for name, fields in spans if name == "WrittenAnswer"]
+    failed = next(fields for fields in calls if "langfuse.observation.level" in fields)
+    good = next(fields for fields in calls if "langfuse.observation.usage_details" in fields)
+    assert failed["langfuse.observation.status_message"] == "InternalServerError status=503"
+    assert good["langfuse.observation.model.name"] == "gemini-3.8-flash"
+    assert json.loads(good["langfuse.observation.usage_details"]) == {"input": 10, "output": 4}
+    question = json.dumps(next(fields for name, fields in spans if name == "question"))
+    assert all(part in question for part in ("answered", "simple", "write-4", ARTICLE_ID, "total"))
+
+
+# A rejected answer keeps the number of its rejections, not their text.
+def test_rejections_are_counted(langfuse):
     result = ask(FakeClient(understood(), written("الإجازة 45 يومًا."), written("الإجازة 45 يومًا.")))
     details = langfuse.children[0].fields["metadata"]
-    assert (details["status"], details["reason"]) == ("fallback", "rejected")
-    assert len(details["rejection_reasons"]) == 2 and "45" in details["rejection_reasons"][0]
-    assert details["rejection_reasons"] == result["rejection_reasons"]
+    assert (details["status"], details["reason"], details["rejections"]) == ("fallback", "rejected", 2)
+    assert len(result["rejection_reasons"]) == 2
+    assert not any(reason in dump(langfuse) for reason in result["rejection_reasons"])
+
+
+# A draft the reviewer never approves is marked with its own reason.
+def test_reviewer_rejection_is_recorded(langfuse):
+    ask(FakeClient(understood(question_type="big_request"), researched(), ANALYSIS,
+                   *[written(), reviewed(False)] * 3), QUESTION)
+    details = langfuse.children[0].fields["metadata"]
+    assert (details["status"], details["reason"]) == ("fallback", "reviewer_rejected")
 
 
 # A refused question has a trace without model calls.
