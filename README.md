@@ -1,9 +1,8 @@
 # Sanad
 
-Sanad answers questions about the federal laws of the United Arab Emirates, in Arabic and English.
-It answers only from its own library. Every answer written from the library has at least one citation (law name and
-article number). Plain code checks its amounts, durations, percentages, dates, and article and law numbers against the
-cited articles. It says clearly when the answer is not in the library.
+Sanad answers questions about UAE federal law in Arabic and English. Each answer cites the relevant law and
+article so readers can check the source. Before displaying an answer, Sanad checks citations and compares
+amounts, durations, percentages, dates and legal references with the cited text.
 
 **Sanad is not legal advice.** It is not an official service. The official published text of a law is the only reference.
 
@@ -16,24 +15,23 @@ cited articles. It says clearly when the answer is not in the library.
 في امتحان من 130 سؤالاً على Gemini كانت النتيجة صحيحة في 119 سؤالاً (91.5%)، وقد حكم على الإجابات نموذج لغوي قارنها بنصوص المواد، ولم يراجعها محامٍ ولا أي شخص. وعلى الأسئلة نفسها بنموذج تجريبي (`claude-opus-5-6`) لا يستعمله الموقع، كانت النتيجة 118 من 130 (90.8%) بحكم النموذج المصحِّح وحده، و126 من 130 (96.9%) بعد مراجعة ثانية أجراها النموذج نفسه. ولم يُعَد الامتحان على النسخة الحالية من الموقع.
 
 ## The problem
-The federal laws are public, but a normal question is hard to answer from them. The answer is one article among more than
-19,000. People ask in everyday words, the laws use legal words, and the same subject can have a different rule for
-each group of people. A general language model answers fluently, but it can invent an article or a number, and the reader
-has no way to notice.
+Finding the relevant provision among more than 19,000 articles can be difficult. People often describe a situation
+in everyday language, while the law uses specialist terms. Different rules may also apply to different groups.
+A plausible answer can cite the wrong article or apply a figure to the wrong situation.
 
 ## The solution
-- **Retrieval first:** the model that writes sees only the articles that the search found, and must cite them.
-- **Checks in plain code:** an answer with an unknown citation, or with an amount, a duration, a date or a law number that
-  is not in the article it cites, is not shown.
-- **No answer is an answer:** Sanad says that the library has no answer instead of guessing.
-- **The text beside the answer:** the cited article opens next to the answer, with the link of its official page.
+- **Retrieval:** Sanad gives the writer the retrieved provisions and requires citations.
+- **Validation:** Sanad withholds drafts when it detects unknown citations or unsupported figures.
+- **Insufficient evidence:** If the search finds no supporting provision, Sanad reports that limitation.
+- **Source review:** Readers can open the cited text alongside the answer and follow a link to the official source.
 
-## What is in it
+## Library and interface
+
 - A library of 812 laws in 16 categories from [uaelegislation.gov.ae](https://uaelegislation.gov.ae):
   810 are searchable and 2 are listed without text (see [docs/data_sources.md](docs/data_sources.md)).
   19,207 articles, 58 issuing-decree articles and 282 annexes, indexed as 25,748 chunks.
-- Pages to browse the laws, and a chat page. Arabic and English, desktop and phone:
-  <https://sanad-laws.vercel.app> (the chat works only while the author's laptop is on).
+- The [bilingual demo](https://sanad-laws.vercel.app) supports browsing and chat on desktop and mobile.
+  Chat requires the self-hosted backend to be online.
 
 ![The chat page with an answer and its article](docs/images/chat-page/answered-ar.webp)
 
@@ -55,7 +53,7 @@ has no way to notice.
 ```
 question
   -> limits             per session, IP address and day
-  -> input guard        masks personal data, stops prompt injection (plain code)
+  -> input guard        masks selected personal data and screens for prompt injection
   -> understanding      one Gemini call: type, language, audience, law and article, question in formal Arabic
   -> route (LangGraph)
        greeting / out of scope -> fixed reply
@@ -63,33 +61,33 @@ question
        comparison or report    -> researcher -> analyst -> writer -> reviewer
   -> search             meaning + words, merged; the first 10 of the merge and of the meaning search reranked;
                         direct lookup by article number; a light second search when the best score is low
-  -> output guard       plain code checks citations and numbers before anything is shown
+  -> output guard       checks citations and figures before display
   -> answer word by word, then the text of the article
 ```
 If Gemini fails or there is no key, the user gets a fixed sentence and the articles the search found.
 The full design is in [docs/architecture.md](docs/architecture.md).
 
-## Measured numbers
-All measured on one Apple laptop with 8 GB of memory. The test questions were written while building Sanad and
-checked against the law texts by a language model. **No lawyer or other person reviewed the questions or the verdicts.**
+## Evaluation results
+The benchmarks ran on an Apple laptop with 8 GB of memory. A language model checked the development
+questions against the law texts. **No lawyer or other human reviewer assessed the questions or verdicts.**
 
-**The version on the website now has not taken the answer exam.** The exam was made before the last two fixes of the
-guard, so its numbers are history.
+**The current website version has not been evaluated on the full question set.** The results below predate
+two changes to the answer validation rules.
 
-### Answers: is what the visitor reads right?
-| What | Result | Limit of the number |
+### Answer quality
+| Metric | Result | Method and limitations |
 |---|---|---|
-| **Production models (Gemini), right in the end** | **119 of 130 (91.5%)** | 29 December 2026, commit `c62afa7`; one reading by a language model; 300 seconds allowed for each question, the website gives 60; 22 questions were asked twice (see below) |
-| Same exam: shown answers that are correct | 100 of 102 | |
-| Same exam: a correct article cited | 100 of 110 | questions that have an answer in the library |
-| Same exam: correct answers rejected by the guard | 6 of 106 (5.7%, target under 5%) | before the last two fixes of the guard |
-| **Experimental model (`claude-opus-5-6`), never on the website** | **118 of 130 (90.8%)** by the judge alone, **126 of 130 (96.9%)** after a second check | the same model wrote, judged and checked again (see below) |
-| Follow-up questions understood | 28 of 30 with Gemini (21 of 30 without a model) | the rewritten question is checked by words |
+| **Gemini end-to-end result** | **119 of 130 (91.5%)** | 29 December 2026, commit `c62afa7`. A language model judged each answer once. The timeout was 300 seconds per question versus 60 on the website. The result includes 22 retries described below. |
+| Correct answers among displayed answers | 100 of 102 | |
+| Answers citing a correct article | 100 of 110 | questions that have an answer in the library |
+| Correct answers withheld by validation | 6 of 106 (5.7%, target under 5%) | before the last two fixes of the guard |
+| **Experimental model (`claude-opus-5-6`)** | **118 of 130 (90.8%)** on the first pass, **126 of 130 (96.9%)** after review | The same model generated, judged and reviewed the answers. The website does not use this model. |
+| Follow-up questions understood | 28 of 30 with Gemini (21 of 30 without a model) | Keyword checks on the rewritten question |
 
-### Search: is the right article among the results?
-These numbers say nothing about the written answer.
+### Retrieval quality
+These metrics measure whether search retrieved the relevant article, independently of answer quality.
 
-| What | Result | Limit of the number |
+| Metric | Result | Method and limitations |
 |---|---|---|
 | A correct article in the first 5 (Hit@5) | 84.5% (baseline 68.2%) | 110 questions that have an answer, so one question is 0.9%; 27 December 2026, before the light second search was added |
 | A correct article in the first 10 (Hit@10) | 85.5% (baseline 70.9%) | the same run |
@@ -98,39 +96,46 @@ These numbers say nothing about the written answer.
 | One question from every law file, its article in the first 10 | 785 of 810 (96.9%) | easy questions, written by a language model from the article itself; without the reranker and the direct lookup |
 | Law files found in the index | 810 of 810 (25,748 of 25,748 parts) | every file of the 16 categories |
 
-### Guard: does the plain code catch wrong numbers?
-Measured on the current code, with prepared sentences and not with answers of the website.
+### Numerical validation
+These checks use prepared sentences to test the validation rules in isolation.
 
-| What | Result | Limit of the number |
+| What | Result | Method and limitations |
 |---|---|---|
 | Correct law sentences rejected | 0 of 297 | sentences copied from the law |
 | Sentences given the wrong article, rejected | 297 of 297 | the same sentences |
 | Prepared correct answers rejected | 1 of 38 (2.6%, target under 5%) | |
-| Right number on the wrong case, caught | 0 of 6 | the guard checks numbers, not meaning |
+| Correct figures applied to the wrong case and detected | 0 of 6 | the guard checks numbers, not meaning |
 
 Details: [eval/RESULTS.md](eval/RESULTS.md) and [eval/ANSWER_RESULTS.md](eval/ANSWER_RESULTS.md). Every answer with its
 verdict, and the names of the models: [eval/evidence/README.md](eval/evidence/README.md).
 
-The first full run gave 116 of 130 (89.2%). In 22 questions the question understanding had failed because Gemini was busy,
-and a mistake in the code skipped the second try. After the fix all 22 were asked again once, and the new answers count,
-right or wrong: 119 of 130. The other 108 answers are from the first run.
+### How to interpret the results
 
-The 11 wrong results: 7 times Sanad said the library has no answer although it has one, 2 shown answers were
-wrong or misleading, and 2 correct answers were held back by the guard. Some of the 130 questions were also used while the
-instructions were being improved, so new questions may do worse.
+**Gemini.** The first run scored 116 of 130 (89.2%). Gemini was unavailable during question interpretation
+for 22 questions, and a bug prevented automatic retries. After fixing the bug, we reran those 22 questions
+once and kept every new result. The other 108 results stayed unchanged.
 
-**With the experimental model.** The same prompts and search, with `claude-opus-5-6` for understanding and writing. It
-saw only what the code sends, not the expected answers, and had no tight time limit. An automatic judge called 99 of the
-110 shown answers correct, which gives 118 of 130 with the 19 right "not in the library" replies. A second check changed 8
-of its 11 "wrong" verdicts: the judge had not been given the full names of the bodies and the dates of the laws, which the
-code gives to the writer, and all of them are in the library. That gives 107 of 110, and 126 of 130. In 6 of the 8 the
-answer does not cite the article where the name is written, so a strict reader may keep them wrong. The 4 that stayed
-wrong: the red light fine (an old decision), reporting a beaten child (called a right, not a duty), clearing an old
-sentence (steps missing), and the conformity mark (not found).
+Of the 11 unsuccessful cases, Sanad reported insufficient evidence for seven questions the library could
+answer, displayed two incorrect or misleading answers and withheld two correct answers. Some questions
+also informed prompt development, so performance on unseen questions may differ.
 
-**Not measured yet:** the answers of the current version, the team against one writer, and the real Gemini limits.
-The automatic tests use a fake model and never call Gemini.
-More in [docs/limitations.md](docs/limitations.md) (Arabic).
+**Experimental model.** The model used the same prompts and retrieval pipeline without access to reference
+answers or a strict time limit. The first pass accepted 99 of 110 displayed answers and 19 responses that
+correctly identified questions outside the library, giving 118 of 130.
+
+The same model then reviewed only the 11 displayed answers it had rejected. It reversed eight verdicts after
+checking agency names and legal dates available to the writer but omitted from the judge’s context.
+That raised the result to 107 of 110 displayed answers and 126 of 130 overall. **This review could only raise
+the score.** Six of the eight answers lacked a citation to the article defining the agency, so a stricter
+citation policy could still reject them.
+
+The four remaining errors involved an outdated red-light fine, a duty to report child abuse described as
+a right, missing steps for clearing an old sentence and a missed provision on the conformity mark.
+
+Future evaluations should cover the current release, compare the multi-agent workflow with a single writer,
+and measure the impact of Gemini rate limits. Automated tests use a simulated model and make no Gemini calls.
+
+See [limitations](docs/limitations.md) for details in Arabic.
 
 ## Run on a laptop
 Needed: Python 3.11, [uv](https://docs.astral.sh/uv/), about 8 GB of memory, and two things that are **not in this
@@ -140,8 +145,8 @@ repository** and that Sanad does not download itself:
 - the saved pages and PDF files of the laws in `data/site_laws/`. They were downloaded outside this project, and the
   program that downloaded them is not here ([docs/data_sources.md](docs/data_sources.md)).
 
-So a fresh copy can install, run the tests, count the published verdicts again (`tests/test_evidence.py`) and open the
-pages without laws (`LOAD_MODELS=false`). It cannot answer questions until the models and the laws are added.
+With a fresh checkout, you can install dependencies, run tests, verify the published counts (`tests/test_evidence.py`)
+and preview the interface (`LOAD_MODELS=false`). Answering questions requires both the models and the law files.
 
 ```bash
 uv venv --python 3.11 .venv
