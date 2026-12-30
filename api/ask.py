@@ -235,7 +235,7 @@ def ask(request: Request, body: AskBody = Depends(read_ask_body)) -> StreamingRe
     conversation_id = None
     if body.conversation_id:
         conversation_id = read_id(body.conversation_id)
-        if not (conversation_id and user_id and state.db.load_conversation(state.store, user_id, conversation_id)):
+        if not (conversation_id and user_id and state.db.owns_conversation(state.store, user_id, conversation_id)):
             raise build_error(404, "not_found", body.language)
     website_key = state.settings.website_key.get_secret_value()
     ip_hash = hash_ip(find_client_ip(request, state.settings.trusted_proxies, website_key), state.ip_salt)
@@ -243,7 +243,12 @@ def ask(request: Request, body: AskBody = Depends(read_ask_body)) -> StreamingRe
     job = {"question": body.question.replace("\x00", ""), "conversation_id": conversation_id,
            "language": body.language, "user_id": user_id, "ip_hash": ip_hash}
     events = queue.Queue()
-    threading.Thread(target=run_question, args=(state, job, events), daemon=True).start()
+    try:
+        threading.Thread(target=run_question, args=(state, job, events), daemon=True).start()
+    except RuntimeError as error:
+        state.queue_slots.release()
+        logger.error("Could not start the question worker")
+        raise build_error(503, "not_ready", body.language) from error
     response = StreamingResponse(stream_events(events, state.settings.ask_ping_seconds),
                                  media_type="text/event-stream",
                                  headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})

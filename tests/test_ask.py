@@ -6,6 +6,7 @@ import os
 import re
 import threading
 import uuid
+from unittest.mock import MagicMock, patch
 from datetime import date, timedelta
 import pytest
 from fastapi.testclient import TestClient
@@ -355,7 +356,7 @@ class RecordingConnection:
     # Remember the statement and answer with one made-up row.
     def execute(self, sql, parameters=()):
         self.statements.append((sql, parameters))
-        row = {"id": "id-1", "title": "t", "created_at": date(2026, 1, 1)}
+        row = {"id": "id-1", "message_id": "id-1", "title": "t", "created_at": date(2026, 1, 1)}
         return type("Cursor", (), {"fetchone": lambda _: row, "fetchall": lambda _: [row]})()
 
 
@@ -370,6 +371,7 @@ def test_sql_uses_parameters(monkeypatch):
     connection.start_conversation("url", value, value)
     connection.save_exchange("url", value, message, message, [citation])
     connection.last_messages("url", value, 3)
+    connection.owns_conversation("url", value, value)
     connection.load_conversation("url", value, value)
     connection.save_feedback("url", value, value, True)
     connection.read_daily_usage("url", date(2026, 1, 1), value, value)
@@ -398,14 +400,17 @@ def test_store_conversation(database):
     conversation_id = db.start_conversation(store, owner, "عنوان")
     message = {"text": "س", "rewritten_question": None, "route": "simple", "status": None, "seconds": None}
     citation = {"article_id": "a", "law_name": "قانون", "article_number": "1", "clause": None, "official_link": "l"}
-    db.save_exchange(store, conversation_id, message, {**message, "text": "ج1"}, [])
+    second = {**citation, "article_id": "b", "article_number": "2"}
+    db.save_exchange(store, conversation_id, message, {**message, "text": "ج1"}, [second, citation])
     answer_id = db.save_exchange(store, conversation_id, {**message, "text": "س2"},
                                  {**message, "text": "ج2"}, [citation])
     assert db.last_messages(store, conversation_id, 3) == [
         {"role": "assistant", "text": "ج1"}, {"role": "user", "text": "س2"}, {"role": "assistant", "text": "ج2"}]
     conversation = db.load_conversation(store, owner, conversation_id)
     assert [item["text"] for item in conversation["messages"]] == ["س", "ج1", "س2", "ج2"]
-    assert conversation["messages"][-1]["citations"] == [citation]
+    assert [row["citations"] for row in conversation["messages"]] == [[], [second, citation], [], [citation]]
+    assert db.owns_conversation(store, owner, conversation_id)
+    assert not db.owns_conversation(store, other, conversation_id)
     assert db.load_conversation(store, other, conversation_id) is None
     assert not db.save_feedback(store, other, answer_id, True)
     assert db.save_feedback(store, owner, answer_id, True) and db.save_feedback(store, owner, answer_id, False)
@@ -423,3 +428,37 @@ def test_store_daily_usage(database):
     db.add_daily_usage(store, day, second, ip_hash, questions=1, big_requests=1)
     assert db.read_daily_usage(store, day, first, ip_hash) == {
         "session_big_requests": 1, "ip_questions": 2, "all_questions": before + 2}
+
+
+def test_follow_up_checks_ownership_without_loading_the_transcript(start, monkeypatch):
+    client = start()
+    conversation_id = ask_done(client)["conversation_id"]
+
+    def unexpected_load(*args):
+        pytest.fail("A follow-up only needs recent messages")
+
+    monkeypatch.setattr(memory_store, "load_conversation", unexpected_load)
+    assert ask_done(client, conversation_id=conversation_id)["conversation_id"] == conversation_id
+
+
+def test_worker_start_failure_releases_slot(start):
+    client = start(ask_max_waiting=0)
+
+    with patch("api.ask.threading") as workers:
+        workers.Thread.return_value.start.side_effect = RuntimeError("worker unavailable")
+        assert ask(client).status_code == 503
+    assert ask(client).status_code == 200
+
+
+def test_transcript_batches_citations(monkeypatch):
+    db = MagicMock()
+    monkeypatch.setattr(connection, "connect", lambda url: db)
+    execute = db.__enter__.return_value.execute
+    execute.return_value.fetchone.return_value = {"id": "chat", "title": "Example"}
+    messages = [{"id": str(i), "created_at": date(2026, 1, 1)} for i in range(20)]
+    citations = [{"message_id": "19", "article_id": key} for key in ("a", "b")]
+    execute.return_value.fetchall.side_effect = [messages, citations] + [[]] * 20
+    loaded = connection.load_conversation("url", "owner", "chat")
+    assert execute.call_count == 3
+    assert loaded["messages"][0]["citations"] == []
+    assert loaded["messages"][-1]["citations"] == [{"article_id": "a"}, {"article_id": "b"}]

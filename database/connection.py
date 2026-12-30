@@ -87,6 +87,14 @@ def last_messages(database_url: str, conversation_id: str, count: int) -> list[d
     return rows[::-1]
 
 
+def owns_conversation(database_url: str, user_id: str, conversation_id: str) -> bool:
+    with connect(database_url) as connection:
+        row = connection.execute(
+            "SELECT 1 FROM conversations WHERE id = %s AND user_id = %s",
+            (conversation_id, user_id)).fetchone()
+    return row is not None
+
+
 # Give a conversation with its messages and citations, only to the session that owns it, or None.
 def load_conversation(database_url: str, user_id: str, conversation_id: str) -> dict | None:
     with connect(database_url) as connection:
@@ -98,11 +106,17 @@ def load_conversation(database_url: str, user_id: str, conversation_id: str) -> 
         messages = connection.execute(
             "SELECT id::text AS id, role, text, status, created_at FROM messages WHERE conversation_id = %s "
             "ORDER BY created_at", (conversation_id,)).fetchall()
+        by_id = {message["id"]: message for message in messages}
         for message in messages:
             message["created_at"] = message["created_at"].isoformat()
-            message["citations"] = connection.execute(
-                "SELECT article_id, law_name, article_number, clause, official_link FROM citations "
-                "WHERE message_id = %s ORDER BY position", (message["id"],)).fetchall()
+            message["citations"] = []
+        citations = connection.execute(
+            "SELECT message_id::text AS message_id, article_id, law_name, article_number, clause, official_link "
+            "FROM citations WHERE message_id = ANY(%s::uuid[]) ORDER BY message_id, position",
+            (list(by_id),)).fetchall()
+        for citation in citations:
+            message = by_id[citation.pop("message_id")]
+            message["citations"].append(citation)
     return {**conversation, "messages": messages}
 
 

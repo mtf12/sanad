@@ -53,6 +53,12 @@ def last_messages(store: dict, conversation_id: str, count: int) -> list[dict]:
                 for message_id in message_ids]
 
 
+def owns_conversation(store: dict, user_id: str, conversation_id: str) -> bool:
+    with store["lock"]:
+        conversation = store["conversations"].get(conversation_id)
+        return conversation is not None and conversation["user_id"] == user_id
+
+
 # Give a conversation with its messages and citations, only to the session that owns it, or None.
 def load_conversation(store: dict, user_id: str, conversation_id: str) -> dict | None:
     fields = ("id", "role", "text", "status", "created_at", "citations")
