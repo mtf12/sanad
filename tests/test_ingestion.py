@@ -4,10 +4,10 @@ from pathlib import Path
 import pymupdf
 import pytest
 from config.settings import get_settings
+from ingestion.cleaning_report import explain_token_limit, summarize_lengths
 from ingestion.cleaner_chunker import (
     clean_document,
     extract_doc_id,
-    explain_token_limit,
     extract_issue_date,
     extract_law_name,
     find_article_number_problems,
@@ -22,7 +22,6 @@ from ingestion.cleaner_chunker import (
     load_extracted_document,
     parse_document_structure,
     remove_page_number_from_edges,
-    summarize_lengths,
     take_title_before_heading,
 )
 from ingestion.pdf_extractor import (

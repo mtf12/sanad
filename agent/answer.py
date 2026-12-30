@@ -122,8 +122,7 @@ def reply_fallback(result: dict, reason: str) -> dict:
 
 
 # Reply with the checked answer and its citations.
-def reply_answered(result: dict, written: WrittenAnswer, articles: list[dict]) -> dict:
-    answer = written.model_dump()
+def reply_answered(result: dict, answer: dict, articles: list[dict]) -> dict:
     return {**result, "status": "answered", "lead": answer["lead"], "body": answer["body"],
             "citations": build_citations(answer["lead"] + answer["body"], articles)}
 
@@ -193,10 +192,11 @@ def write_checked_answer(result: dict, articles: list[dict], write: Callable, se
         if not written.found:
             return reply_not_found(result)
         with run_stage(result, "check", on_stage):
-            sentences = written.model_dump()["lead"] + written.model_dump()["body"]
+            answer = written.model_dump()
+            sentences = answer["lead"] + answer["body"]
             rejected_because = check_answer(sentences, articles) if sentences else "The answer is empty."
         if not rejected_because:
-            return reply_answered(result, written, articles)
+            return reply_answered(result, answer, articles)
         result["rejection_reasons"].append(rejected_because)
     return reply_fallback(result, "rejected")
 

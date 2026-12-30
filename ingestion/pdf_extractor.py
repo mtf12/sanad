@@ -147,55 +147,59 @@ def mark_space_next_to_letter(space: dict, letter: dict) -> None:
         letter["space_after"] = True
 
 
-# Read every glyph of the page, joining multi letter glyphs like "لا" and keeping the writing order.
+# A ligature can span several Unicode characters with one glyph id.
+def span_glyphs(span: dict) -> list[dict]:
+    raw_glyphs = []
+    for unicode_value, glyph_id, origin, bbox in span["chars"]:
+        if glyph_id == -1 and raw_glyphs:
+            raw_glyphs[-1]["unicode_text"] += chr(unicode_value)
+            continue
+        raw_glyphs.append({
+            "glyph_id": glyph_id,
+            "unicode_text": chr(unicode_value),
+            "x0": bbox[0],
+            "x1": bbox[2],
+            "baseline": origin[1],
+        })
+    return raw_glyphs
+
+
+def append_span_letters(span: dict, glyphs: list[dict]) -> None:
+    span_letters = []
+    pending_space = None
+    for raw_glyph in span_glyphs(span):
+        text = resolve_glyph_text(span["font"], raw_glyph["glyph_id"], raw_glyph["unicode_text"])
+
+        if text.isspace():
+            pending_space = raw_glyph
+            continue
+        glyph = {
+            "text": text,
+            "x0": raw_glyph["x0"],
+            "x1": raw_glyph["x1"],
+            "baseline": raw_glyph["baseline"],
+            "size": span["size"],
+            "space_before": False,
+            "space_after": False,
+            "order": len(glyphs),
+        }
+        glyphs.append(glyph)
+        if is_diacritic(text):
+            continue
+        if pending_space is not None:
+            mark_space_next_to_letter(pending_space, glyph)
+            pending_space = None
+        span_letters.append(glyph)
+
+    if pending_space is not None and span_letters:
+        mark_space_next_to_letter(pending_space, span_letters[-1])
+
+
 def read_page_glyphs(page: pymupdf.Page) -> list[dict]:
     glyphs = []
     for span in page.get_texttrace():
-        if span["type"] == INVISIBLE_TEXT_TYPE:
-            continue
-
-        raw_glyphs = []
-        for unicode_value, glyph_id, origin, bbox in span["chars"]:
-            if glyph_id == -1 and raw_glyphs:
-                raw_glyphs[-1]["unicode_text"] += chr(unicode_value)
-                continue
-            raw_glyphs.append({
-                "glyph_id": glyph_id,
-                "unicode_text": chr(unicode_value),
-                "x0": bbox[0],
-                "x1": bbox[2],
-                "baseline": origin[1],
-            })
-
-        span_letters = []
-        pending_space = None
-        for raw_glyph in raw_glyphs:
-            text = resolve_glyph_text(span["font"], raw_glyph["glyph_id"], raw_glyph["unicode_text"])
-
-            if text.isspace():
-                pending_space = raw_glyph
-                continue
-            glyph = {
-                "text": text,
-                "x0": raw_glyph["x0"],
-                "x1": raw_glyph["x1"],
-                "baseline": raw_glyph["baseline"],
-                "size": span["size"],
-                "space_before": False,
-                "space_after": False,
-                "order": len(glyphs),
-            }
-            glyphs.append(glyph)
-            if is_diacritic(text):
-                continue
-            if pending_space is not None:
-                mark_space_next_to_letter(pending_space, glyph)
-                pending_space = None
-            span_letters.append(glyph)
-
-        if pending_space is not None and span_letters:
-            mark_space_next_to_letter(pending_space, span_letters[-1])
-
+        if span["type"] != INVISIBLE_TEXT_TYPE:
+            append_span_letters(span, glyphs)
     return glyphs
 
 

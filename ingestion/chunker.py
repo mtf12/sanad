@@ -69,6 +69,17 @@ def write_row_sentence(columns: list[tuple[str, str]], cells: list[str]) -> str:
     return "؛ ".join(texts) + "."
 
 
+# Repeated column labels indicate a second header below the separator.
+def read_table_header(lines: list[dict], index: int, cells: list[str], where: str) -> tuple[list, list[dict]]:
+    names = [cell for cell in cells if cell]
+    size = 3 if len(names) != len(set(names)) else 2
+    header = lines[index:index + size]
+    sub_header = split_table_row(header[2]["text"]) if len(header) == 3 else None
+    if sub_header and len(sub_header) != len(cells):
+        raise ValueError(f"Table header rows have different cell counts in {where}")
+    return build_column_names(cells, sub_header), header
+
+
 # Turn the lines of one table into one unit per row, gluing rows that continue on a new page.
 def build_table_units(table_lines: list[dict], columns: list | None, file_name: str) -> tuple[list[dict], list]:
     units, waiting_lines = [], []
@@ -78,15 +89,9 @@ def build_table_units(table_lines: list[dict], columns: list | None, file_name: 
         cells = split_table_row(line["text"])
         where = f"{file_name}, page {line['page_number']}"
         if index + 1 < len(table_lines) and is_separator_row(table_lines[index + 1]["text"]):
-            names = [cell for cell in cells if cell]
-            header_size = 3 if len(names) != len(set(names)) else 2
-            header_lines = table_lines[index:index + header_size]
-            sub_header_cells = split_table_row(header_lines[2]["text"]) if len(header_lines) == 3 else None
-            if sub_header_cells and len(sub_header_cells) != len(cells):
-                raise ValueError(f"Table header rows have different cell counts in {where}")
-            columns = build_column_names(cells, sub_header_cells)
+            columns, header_lines = read_table_header(table_lines, index, cells, where)
             waiting_lines += header_lines
-            index += header_size
+            index += len(header_lines)
             continue
         if columns is None:
             raise ValueError(f"Table without column names in {where}")
@@ -114,6 +119,12 @@ def write_table_line(cells: list[str]) -> str:
     return "| " + " | ".join(cell.replace("|", "\\|") for cell in cells) + " |"
 
 
+def make_row_unit(cells: list[str], columns: list[tuple[str, str]]) -> dict:
+    line = {"page_number": None, "text": write_table_line(cells)}
+    labels = columns or [("", "")] * len(cells)
+    return {"kind": "row", "lines": [line], "text": write_row_sentence(labels, cells)}
+
+
 # Turn one table of a clean law file into one unit per row, with its caption and column names.
 def build_item_units(table: dict) -> list[dict]:
     caption = " ".join((table["caption"] or "").split()) or None
@@ -125,10 +136,11 @@ def build_item_units(table: dict) -> list[dict]:
     text_units = []
     if caption and len(caption) > LONGEST_CAPTION:
         text_units, caption = [make_unit("clause", [{"page_number": None, "text": caption}])], None
-    pairs = [(big_name, sub_name) for big_name, _, sub_name in (name.partition(" - ") for name in columns)]
-    units = [{"kind": "row", "lines": [{"page_number": None, "text": write_table_line(cells)}],
-              "text": write_row_sentence(pairs or [("", "")] * len(cells), cells)}
-             for cells in rows]
+    pairs = []
+    for name in columns:
+        heading, _, subheading = name.partition(" - ")
+        pairs.append((heading, subheading))
+    units = [make_row_unit(cells, pairs) for cells in rows]
     unused_names = [name for place, name in enumerate(columns) if name and not any(row[place] for row in rows)]
     if unused_names:
         names_line = {"page_number": None, "text": f"أعمدة الجدول: {'، '.join(unused_names)}."}

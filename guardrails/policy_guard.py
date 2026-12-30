@@ -239,6 +239,17 @@ def start_number(kind: str, value: float, english: bool) -> dict:
     return number
 
 
+# A joined fraction can extend the current group or refer back to the last multiplier.
+def add_fraction(number: dict, value: float | str, before_multiplier: bool) -> bool:
+    if number["kind"] in ("digits", "unit", "ten", "hundred"):
+        number["group"] += float(Fraction(value))
+    elif number["kind"] == "multiplier" and not before_multiplier:
+        number["total"] += number["last"] * float(Fraction(value))
+    else:
+        return False
+    return True
+
+
 # Add up the number items into the numbers and fractions they mean.
 def group_numbers(items: list[tuple | None], english: bool) -> set:
     values, number = set(), None
@@ -246,12 +257,8 @@ def group_numbers(items: list[tuple | None], english: bool) -> set:
         kind, value, joined = item or (None, None, False)
         if number and kind == "multiplier" and not joined and multiply_number(number, value, values):
             continue
-        if number and kind == "fraction" and joined and number["kind"] in ("digits", "unit", "ten", "hundred"):
-            number["group"] += float(Fraction(value))
-            continue
         fraction_of_multiplier = kind == "fraction" and following is not None and following[0] == "multiplier"
-        if number and kind == "fraction" and number["kind"] == "multiplier" and joined and not fraction_of_multiplier:
-            number["total"] += number["last"] * float(Fraction(value))
+        if number and kind == "fraction" and joined and add_fraction(number, value, fraction_of_multiplier):
             continue
         large_dual = kind == "dual" and value >= 1000
         if number and large_dual and number["kind"] == "multiplier" and joined and value < number["multiplier"]:
