@@ -295,7 +295,8 @@ FastAPI. The models load once. Endpoints: `POST /ask` (question, conversation id
 | Big requests | 3 a day for one session |
 | Everyone | 200 questions a day; the real free limit of Gemini was not measured |
 
-Above a limit: 429 with a clear message that says which limit and when to try again. The IP is saved only as a salted
+Above a limit: 429 with a clear message that says which limit and when to try again. A question whose worker cannot
+start gets 503 and is not counted in any limit. The IP is saved only as a salted
 hash. Proxy headers such as `X-Forwarded-For` are trusted only when the request comes from our own proxy.
 
 **Session:** the token is `secrets.token_urlsafe(32)` in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie, never in a URL.

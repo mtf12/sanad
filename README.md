@@ -1,8 +1,10 @@
 # Sanad
 
-Sanad answers questions about UAE federal law in Arabic and English. Each answer cites the relevant law and
-article so readers can check the source. Before displaying an answer, Sanad checks citations and compares
-amounts, durations, percentages, dates and legal references with the cited text.
+Sanad answers questions about UAE federal law in Arabic and English from its own library of laws. Every answer
+written from the library cites at least one article, so readers can check the source. Before displaying an answer,
+Sanad confirms that each cited article is one the writer was given, and that the amounts, durations, percentages,
+dates and legal references it recognizes match the cited text. These checks cover citations and figures, not legal
+meaning: a cited article can still be the wrong one for the question.
 
 **Sanad is not legal advice.** It is not an official service. The official published text of a law is the only reference.
 
@@ -22,7 +24,9 @@ A plausible answer can cite the wrong article or apply a figure to the wrong sit
 ## The solution
 - **Retrieval:** Sanad gives the writer the retrieved provisions and requires citations.
 - **Validation:** Sanad withholds drafts when it detects unknown citations or unsupported figures.
-- **Insufficient evidence:** If the search finds no supporting provision, Sanad reports that limitation.
+- **Insufficient evidence:** The search returns the closest provisions, and the answer writer decides whether they
+  contain the answer. If it decides they do not, Sanad says the answer is not in the library. That can mean the law is
+  not there, the search missed it, or the writer misjudged the provisions it was given.
 - **Source review:** Readers can open the cited text alongside the answer and follow a link to the official source.
 
 ## Library and interface
@@ -71,8 +75,17 @@ The full design is in [docs/architecture.md](docs/architecture.md).
 The benchmarks ran on an Apple laptop with 8 GB of memory. A language model checked the development
 questions against the law texts. **No lawyer or other human reviewer assessed the questions or verdicts.**
 
-**The current website version has not been evaluated on the full question set.** The results below predate
-two changes to the answer validation rules.
+The three groups of results measure different things and were not all taken on the same version:
+
+| Group | What it measures | Version measured |
+|---|---|---|
+| Answer quality | whether the reply the visitor reads is right | Gemini: commit `c62afa7`, before two changes to the answer validation rules. Experimental model: the same prompts and search, with both changes |
+| Retrieval quality | whether the search returns the right article | The 110-question metrics: 27 December 2026, before the light second search |
+| Numerical validation | whether the code catches unsupported figures in prepared sentences | the current validation rules, which include both changes |
+
+**The current website version has not been evaluated on the full question set.** The two validation changes compare time
+units and accept statements that an article was repealed. A later change, for comparisons and reports only, withholds
+drafts the reviewer rejected.
 
 ### Answer quality
 | Metric | Result | Method and limitations |
@@ -82,7 +95,7 @@ two changes to the answer validation rules.
 | Answers citing a correct article | 100 of 110 | questions that have an answer in the library |
 | Correct answers withheld by validation | 6 of 106 (5.7%, target under 5%) | before the last two fixes of the guard |
 | **Experimental model (`claude-opus-5-6`)** | **118 of 130 (90.8%)** on the first pass, **126 of 130 (96.9%)** after review | The same model generated, judged and reviewed the answers. The website does not use this model. |
-| Follow-up questions understood | 28 of 30 with Gemini (21 of 30 without a model) | Keyword checks on the rewritten question |
+| Follow-up questions understood | 28 of 30 with Gemini (21 of 30 without a model) | Keyword checks on the rewritten question, in a separate run recorded with commit `28f81f2` |
 
 ### Retrieval quality
 These metrics measure whether search retrieved the relevant article, independently of answer quality.
@@ -97,7 +110,7 @@ These metrics measure whether search retrieved the relevant article, independent
 | Law files found in the index | 810 of 810 (25,748 of 25,748 parts) | every file of the 16 categories |
 
 ### Numerical validation
-These checks use prepared sentences to test the validation rules in isolation.
+These checks run the current validation rules on prepared sentences, not on answers from the website or the exam.
 
 | What | Result | Method and limitations |
 |---|---|---|
@@ -115,9 +128,10 @@ verdict, and the names of the models: [eval/evidence/README.md](eval/evidence/RE
 for 22 questions, and a bug prevented automatic retries. After fixing the bug, we reran those 22 questions
 once and kept every new result. The other 108 results stayed unchanged.
 
-Of the 11 unsuccessful cases, Sanad reported insufficient evidence for seven questions the library could
-answer, displayed two incorrect or misleading answers and withheld two correct answers. Some questions
-also informed prompt development, so performance on unseen questions may differ.
+Of the 11 unsuccessful cases, Sanad gave no answer to seven questions the library could answer (five reported as
+not in the library and two treated as outside its scope), displayed two incorrect or misleading answers and
+withheld two correct answers. Some questions also informed prompt development, so performance on unseen questions
+may differ.
 
 **Experimental model.** The model used the same prompts and retrieval pipeline without access to reference
 answers or a strict time limit. The first pass accepted 99 of 110 displayed answers and 19 responses that
@@ -132,8 +146,12 @@ citation policy could still reject them.
 The four remaining errors involved an outdated red-light fine, a duty to report child abuse described as
 a right, missing steps for clearing an old sentence and a missed provision on the conformity mark.
 
-Future evaluations should cover the current release, compare the multi-agent workflow with a single writer,
-and measure the impact of Gemini rate limits. Automated tests use a simulated model and make no Gemini calls.
+**Not measured yet:**
+- the answers of the current version on the full question set;
+- the multi-agent workflow against a single writer, so no quality gain is claimed for it;
+- the real Gemini rate limits and their effect on answers under load.
+
+Automated tests use a simulated model and make no Gemini calls, so they say nothing about these points.
 
 See [limitations](docs/limitations.md) for details in Arabic.
 
