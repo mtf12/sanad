@@ -12,7 +12,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ValidationError
 from agent.answer import FIXED_TEXTS, answer_question
 from api.auth import find_client_ip, hash_ip, read_session, set_session_cookie
-from api.limits import LimitReached, admit_question, count_big_request, describe_limit, read_day
+from api.limits import LimitReached, admit_question, count_big_request, describe_limit, read_day, return_question
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -209,20 +209,19 @@ def run_question(state, job: dict, events: queue.Queue) -> None:
         events.put(None)
 
 
-# Take a place in the queue and count the question; give the user id of the session.
-def reserve_question(state, token: str, user_id: str | None, ip_hash: str, language: str) -> str:
+# Take a place in the queue and count the question; give what is needed to return it.
+def reserve_question(state, token: str, user_id: str | None, ip_hash: str, language: str) -> dict:
     if not state.queue_slots.acquire(blocking=False):
         raise build_limit_error(LimitReached("busy", BUSY_RETRY_SECONDS), language)
-    admitted = False
+    admitted = None
     try:
-        user_id = admit_question(state, token, user_id, ip_hash)
-        admitted = True
+        admitted = admit_question(state, token, user_id, ip_hash)
     except LimitReached as limit:
         raise build_limit_error(limit, language) from None
     finally:
         if not admitted:
             state.queue_slots.release()
-    return user_id
+    return admitted
 
 
 # Check the session and the limits, then stream the answer of the question.
@@ -239,15 +238,16 @@ def ask(request: Request, body: AskBody = Depends(read_ask_body)) -> StreamingRe
             raise build_error(404, "not_found", body.language)
     website_key = state.settings.website_key.get_secret_value()
     ip_hash = hash_ip(find_client_ip(request, state.settings.trusted_proxies, website_key), state.ip_salt)
-    user_id = reserve_question(state, token, user_id, ip_hash, body.language)
+    admitted = reserve_question(state, token, user_id, ip_hash, body.language)
     job = {"question": body.question.replace("\x00", ""), "conversation_id": conversation_id,
-           "language": body.language, "user_id": user_id, "ip_hash": ip_hash}
+           "language": body.language, "user_id": admitted["user_id"], "ip_hash": ip_hash}
     events = queue.Queue()
     try:
         threading.Thread(target=run_question, args=(state, job, events), daemon=True).start()
     except RuntimeError as error:
-        state.queue_slots.release()
         logger.error("Could not start the question worker")
+        state.queue_slots.release()
+        return_question(state, admitted)
         raise build_error(503, "not_ready", body.language) from error
     response = StreamingResponse(stream_events(events, state.settings.ask_ping_seconds),
                                  media_type="text/event-stream",

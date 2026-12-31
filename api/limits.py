@@ -68,8 +68,8 @@ def check_daily_limits(usage: dict, settings, seconds_left: int) -> None:
         raise LimitReached("ip_day", seconds_left)
 
 
-# Check every limit known before answering, count the question, and give the user id of the session.
-def admit_question(state, token: str, user_id: str | None, ip_hash: str) -> str:
+# Check every limit known before answering, count the question, and give what is needed to return it.
+def admit_question(state, token: str, user_id: str | None, ip_hash: str) -> dict:
     settings, token_hash = state.settings, hash_token(token)
     session_key, ip_key = ("session", token_hash), ("ip", ip_hash)
     with state.limit_lock:
@@ -84,7 +84,17 @@ def admit_question(state, token: str, user_id: str | None, ip_hash: str) -> str:
             state.minute_counts.setdefault(key, []).append(now)
         user_id = user_id or state.db.find_or_create_user(state.store, token_hash)
         state.db.add_daily_usage(state.store, day, user_id, ip_hash, questions=1)
-    return user_id
+    return {"user_id": user_id, "ip_hash": ip_hash, "day": day, "moment": now, "minute_keys": (session_key, ip_key)}
+
+
+# Uncount one question that never started, on the day it was counted, and leave every other question.
+def return_question(state, admitted: dict) -> None:
+    with state.limit_lock:
+        for key in admitted["minute_keys"]:
+            times = state.minute_counts.get(key, [])
+            if admitted["moment"] in times:
+                times.remove(admitted["moment"])
+        state.db.add_daily_usage(state.store, admitted["day"], admitted["user_id"], admitted["ip_hash"], questions=-1)
 
 
 # Count a big request once its type is known, or stop when the session used its number for today.

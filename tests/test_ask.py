@@ -6,11 +6,13 @@ import os
 import re
 import threading
 import uuid
-from unittest.mock import MagicMock, patch
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
+from unittest.mock import MagicMock, patch
 import pytest
 from fastapi.testclient import TestClient
 import api.main
+from api import limits
 from api.auth import COOKIE_NAME, WEBSITE_KEY_HEADER, WEBSITE_VISITOR_HEADER
 from config.settings import Settings
 from database import connection, memory_store
@@ -430,10 +432,12 @@ def test_store_daily_usage(database):
         "session_big_requests": 1, "ip_questions": 2, "all_questions": before + 2}
 
 
+# A follow-up question reads the last messages only, not the whole conversation.
 def test_follow_up_checks_ownership_without_loading_the_transcript(start, monkeypatch):
     client = start()
     conversation_id = ask_done(client)["conversation_id"]
 
+    # Fail when the whole conversation is read.
     def unexpected_load(*args):
         pytest.fail("A follow-up only needs recent messages")
 
@@ -441,15 +445,82 @@ def test_follow_up_checks_ownership_without_loading_the_transcript(start, monkey
     assert ask_done(client, conversation_id=conversation_id)["conversation_id"] == conversation_id
 
 
-def test_worker_start_failure_releases_slot(start):
-    client = start(ask_max_waiting=0)
-
+# Ask while the server cannot start a worker.
+def ask_without_worker(client):
     with patch("api.ask.threading") as workers:
         workers.Thread.return_value.start.side_effect = RuntimeError("worker unavailable")
-        assert ask(client).status_code == 503
+        return ask(client)
+
+
+# A worker that cannot start gives its place in the queue back.
+def test_worker_start_failure_releases_slot(start):
+    client = start(ask_max_waiting=0)
+    assert ask_without_worker(client).status_code == 503
     assert ask(client).status_code == 200
 
 
+# Start a server on this store with an unused IP address, where only the named limit allows two questions.
+def start_with_limit(start, database, limit):
+    db, store = database
+    used = db.read_daily_usage(store, limits.read_day()[0], None, "")["all_questions"]
+    room = used + (2 if limit == "day_all" else 1000)
+    values = {"session_minute": {"session_questions_per_minute": 2}, "ip_minute": {"ip_questions_per_minute": 2},
+              "ip_day": {"ip_daily_share": 2.5 / room}, "day_all": {"ip_daily_share": 1}}[limit]
+    return start(database_url=store if db is connection else "", ip_hash_salt=uuid.uuid4().hex,
+                 daily_question_limit=room, **values)
+
+
+# Questions whose worker never started use no limit, and the ones that started still do.
+@pytest.mark.parametrize("limit", ["session_minute", "ip_minute", "ip_day", "day_all"])
+def test_failed_start_uses_no_question(start, database, limit):
+    client = start_with_limit(start, database, limit)
+    ask_done(client)
+    assert [ask_without_worker(client).status_code for _ in range(3)] == [503] * 3
+    ask_done(client)
+    response = ask(client)
+    assert response.status_code == 429 and response.json()["detail"]["limit"] == limit
+
+
+# Returning some questions keeps the ones asked at the same time, even after the day changes.
+def test_returned_questions_keep_the_others(start, database, monkeypatch):
+    state = start_with_limit(start, database, "session_minute").app.state
+    today, seconds_left = limits.read_day()
+    ip_hash = uuid.uuid4().hex
+
+    # Count one question of a new session, and return it when told.
+    def count_question(is_returned):
+        admitted = limits.admit_question(state, uuid.uuid4().hex, None, ip_hash)
+        if is_returned:
+            limits.return_question(state, admitted)
+        return admitted
+
+    with ThreadPoolExecutor(8) as pool:
+        admitted = list(pool.map(count_question, [True, False] * 10))
+    monkeypatch.setattr(limits, "read_day", lambda: (today + timedelta(days=1), seconds_left))
+    limits.return_question(state, admitted[-1])
+    kept = admitted[1:-1:2]
+    assert sorted(state.minute_counts["ip", ip_hash]) == sorted(question["moment"] for question in kept)
+    assert state.db.read_daily_usage(state.store, today, None, ip_hash)["ip_questions"] == len(kept)
+
+
+# The place in the queue is free again even when the store cannot return the question.
+def test_slot_is_released_when_the_return_fails(start, monkeypatch):
+    client = start(ask_max_waiting=0)
+    add_daily_usage = memory_store.add_daily_usage
+
+    # Fail only when a question is returned.
+    def fail_to_return(*args, questions=0, **counts):
+        if questions < 0:
+            raise ConnectionError
+        add_daily_usage(*args, questions=questions, **counts)
+
+    monkeypatch.setattr(memory_store, "add_daily_usage", fail_to_return)
+    with pytest.raises(ConnectionError):
+        ask_without_worker(client)
+    assert ask(client).status_code == 200
+
+
+# Opening a conversation reads all its citations with one statement.
 def test_transcript_batches_citations(monkeypatch):
     db = MagicMock()
     monkeypatch.setattr(connection, "connect", lambda url: db)
