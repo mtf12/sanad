@@ -87,6 +87,7 @@ def last_messages(database_url: str, conversation_id: str, count: int) -> list[d
     return rows[::-1]
 
 
+# Tell if this session owns the conversation, without reading its messages.
 def owns_conversation(database_url: str, user_id: str, conversation_id: str) -> bool:
     with connect(database_url) as connection:
         row = connection.execute(

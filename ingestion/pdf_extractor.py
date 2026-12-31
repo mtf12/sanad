@@ -164,6 +164,7 @@ def span_glyphs(span: dict) -> list[dict]:
     return raw_glyphs
 
 
+# Add the letters of one span, turning each drawn space into a mark on the letters beside it.
 def append_span_letters(span: dict, glyphs: list[dict]) -> None:
     span_letters = []
     pending_space = None
@@ -195,6 +196,7 @@ def append_span_letters(span: dict, glyphs: list[dict]) -> None:
         mark_space_next_to_letter(pending_space, span_letters[-1])
 
 
+# Read every visible glyph of the page, keeping the writing order.
 def read_page_glyphs(page: pymupdf.Page) -> list[dict]:
     glyphs = []
     for span in page.get_texttrace():

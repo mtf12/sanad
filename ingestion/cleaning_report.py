@@ -1,4 +1,4 @@
-"""Statistics and console reports for the law ingestion pipeline."""
+# Compute the length statistics of the laws and print the cleaning, structure and length reports.
 
 import math
 import statistics

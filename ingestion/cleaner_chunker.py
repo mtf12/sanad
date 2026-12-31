@@ -7,7 +7,8 @@ from datetime import date
 from pathlib import Path
 from tokenizers import Tokenizer
 from config.settings import get_settings
-from ingestion.cleaning_report import print_cleaning_report, print_length_report, print_structure_report, summarize_lengths
+from ingestion.cleaning_report import (print_cleaning_report, print_length_report, print_structure_report,
+                                       summarize_lengths)
 
 HEADER_PAGE_RATIO = 0.5  # page share that makes a line a header or footer
 HEADING_TITLE_MAX_WORDS = 10

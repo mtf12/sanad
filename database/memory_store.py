@@ -53,6 +53,7 @@ def last_messages(store: dict, conversation_id: str, count: int) -> list[dict]:
                 for message_id in message_ids]
 
 
+# Tell if this session owns the conversation, without reading its messages.
 def owns_conversation(store: dict, user_id: str, conversation_id: str) -> bool:
     with store["lock"]:
         conversation = store["conversations"].get(conversation_id)

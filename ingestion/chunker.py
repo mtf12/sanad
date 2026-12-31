@@ -119,6 +119,7 @@ def write_table_line(cells: list[str]) -> str:
     return "| " + " | ".join(cell.replace("|", "\\|") for cell in cells) + " |"
 
 
+# Build the unit of one row: its table line to show and its sentence to search.
 def make_row_unit(cells: list[str], columns: list[tuple[str, str]]) -> dict:
     line = {"page_number": None, "text": write_table_line(cells)}
     labels = columns or [("", "")] * len(cells)
